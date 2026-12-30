@@ -1,0 +1,23 @@
+class_name DamageConfig
+extends Resource
+
+## Collision severity is the velocity change (m/s) the hit caused, so mass differences matter automatically.
+@export var scrape_speed: float = 0.5
+@export var damage_speed: float = 3.5
+@export var crash_speed: float = 12.5
+@export var damage_per_speed: float = 0.035
+## Hits on the underside (bottoming out) count at this fraction.
+@export_range(0.0, 1.0) var underside_scale: float = 0.3
+@export var severity_window: float = 0.05
+## Normalised damage at which each cosmetic stage begins.
+@export var stage_thresholds: PackedFloat32Array = PackedFloat32Array([0.15, 0.4, 0.7])
+@export var hits_that_detach: float = 7.0
+@export var crash_tumble_rate: float = 3.2
+@export var wreck_linear_damp: float = 0.25
+@export var wreck_angular_damp: float = 0.5
+@export var crash_respawn_delay: float = 2.4
+@export var explosion_respawn_delay: float = 2.6
+@export var rollover_time: float = 1.3
+@export var rollover_up_dot: float = 0.35
+@export var respawn_speed: float = 9.0
+@export var respawn_protection: float = 1.2

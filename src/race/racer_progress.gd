@@ -1,0 +1,36 @@
+class_name RacerProgress
+extends RefCounted
+## Race state of one vehicle.
+
+var vehicle: VehicleController
+var next_gate: int = 1
+var lap: int = 1
+var lap_time: float = 0.0
+var total_time: float = 0.0
+var last_lap: float = 0.0
+var best_lap: float = 0.0
+var finished: bool = false
+var gates_passed: int = 0
+var out_of_bounds_time: float = 0.0
+var last_position: Vector3
+var skip_segment: bool = true
+
+
+func _init(for_vehicle: VehicleController) -> void:
+	vehicle = for_vehicle
+	last_position = vehicle.global_position
+	# A respawn teleports the vehicle; that jump must not count as driving through a gate.
+	vehicle.respawned.connect(func() -> void: skip_segment = true)
+
+
+func reset() -> void:
+	next_gate = 1
+	lap = 1
+	lap_time = 0.0
+	total_time = 0.0
+	last_lap = 0.0
+	best_lap = 0.0
+	finished = false
+	gates_passed = 0
+	out_of_bounds_time = 0.0
+	skip_segment = true

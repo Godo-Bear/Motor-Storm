@@ -1,0 +1,7 @@
+{
+  // Static hosting on Cloudflare Workers. `dist/` is committed, so no build command is needed.
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "motor-storm",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

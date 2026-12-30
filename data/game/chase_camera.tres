@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="CameraConfig" format=3]
+
+[ext_resource type="Script" path="res://src/config/camera_config.gd" id="main"]
+
+[resource]
+script = ExtResource("main")
+distance = 5.7
+height = 1.55
+look_height = 0.75
+look_ahead = 4.0
+position_rate = 14.0
+heading_rate = 5.0
+velocity_heading_blend = 0.55
+speed_distance_gain = 1.5
+min_ground_clearance = 0.7
+base_fov = 64.0
+speed_fov = 16.0
+boost_fov = 11.0
+fov_rate = 4.5
+reference_speed = 50.0
+air_distance_gain = 1.8
+air_height_gain = 1.1
+air_look_drop = 1.6
+crash_distance = 9.5
+crash_height = 3.6
+crash_orbit_rate = 0.65
+crash_fov = 58.0
+shake_decay = 2.6
+shake_max_offset = 0.32
+shake_max_roll_deg = 3.0
+shake_frequency = 21.0
+impact_shake_reference = 14.0
+boost_shake = 0.1

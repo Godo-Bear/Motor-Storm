@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="AudioLibrary" format=3]
+
+[ext_resource type="Script" path="res://src/config/audio_library.gd" id="main"]
+
+[resource]
+script = ExtResource("main")
+engine_loops = Array[StringName]([&"engine_idle", &"engine_mid", &"engine_high"])
+engine_loop_rpm = PackedFloat32Array(1100, 3600, 6800)
+engine_volume = 0.5
+engine_idle_load_volume = 0.5
+boost_volume = 0.7
+surface_volume = 0.5
+skid_volume = 0.4
+hiss_volume = 0.4
+alarm_volume = 0.45
+effect_volume = 0.85
+hiss_threshold = 0.75
+effect_voices = 8

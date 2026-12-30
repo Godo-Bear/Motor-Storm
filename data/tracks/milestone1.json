@@ -1,0 +1,76 @@
+{
+  "name": "Rustback Test Loop",
+  "seed": 4127,
+  "cell_size": 1.6,
+  "cells": 256,
+  "ambient_heat": 0.08,
+  "ambient_heat_scale": 1.0,
+  "laps": 3,
+
+  "route_columns": ["x", "z", "height", "half_width", "bank_deg"],
+  "route": [
+    [-130, 60, 0.4, 10, 0],
+    [-130, 5, 0.3, 10, 0],
+    [-129, -50, 0.4, 10, 4],
+    [-111, -106, 0.8, 11, 24],
+    [-62, -138, 0.6, 11, 20],
+    [-10, -141, 0.2, 11, 0],
+    [40, -141, 0.0, 13, 0],
+    [92, -134, 0.2, 11, 5],
+    [128, -106, 0.3, 10, 9],
+    [138, -62, 0.1, 10, 3],
+    [135, -10, 0.0, 10, 0],
+    [133, 45, 0.0, 10, 0],
+    [124, 97, 0.3, 10, 7],
+    [88, 129, 0.8, 10, 6],
+    [30, 137, 1.4, 10, 0],
+    [-40, 133, 1.0, 10, 0],
+    [-99, 126, 0.6, 10, 7],
+    [-127, 102, 0.4, 10, 7]
+  ],
+
+  "road_shoulder": 13.0,
+  "natural": { "dune_height": 3.4, "dune_frequency": 0.013, "detail_height": 0.5, "detail_frequency": 0.06, "calm_distance": 34.0 },
+  "road_bumps": { "height": 0.09, "frequency": 0.11 },
+  "boundary": { "start": 172.0, "wobble": 9.0, "rise": 30.0, "span": 24.0 },
+  "out_of_bounds": { "limit": 192.0, "grace_time": 3.0 },
+
+  "stamps": [
+    { "type": "mesa", "x": -42, "z": -14, "radius": 50, "height": 24, "falloff": 13, "surface": "rock" },
+    { "type": "mesa", "x": 52, "z": -88, "radius": 13, "height": 11, "falloff": 8, "surface": "rock" },
+    { "type": "ridge", "points": [[106, 93], [96, 83.5], [79.5, 67.5]], "half_width": 5.5, "height": 10, "falloff": 6, "surface": "rock" },
+    { "type": "ridge", "points": [[64, 52.5], [40, 28], [16, 6]], "half_width": 6, "height": 12, "falloff": 6, "surface": "rock" },
+    { "type": "channel", "points": [[36, -52], [70, -46], [105, -39], [138, -36], [170, -33], [210, -28]], "half_width": 7.5, "depth": 1.15, "bank_width": 9, "surface": "gravel" },
+    { "type": "basin", "x": 28, "z": -54, "radius": 17, "depth": 2.3, "falloff": 9, "surface": "gravel" },
+    { "type": "patch", "x": 133, "z": 44, "radius_x": 13, "radius_z": 24, "depth": 0.35, "ruts": 0.16, "surface": "mud" },
+    { "type": "side_slope", "x": 52, "z": -129.5, "heading_deg": 90, "length": 58, "width": 15, "height": 7.6, "edge": 7, "surface": "rock" },
+    { "type": "kicker", "x": -12, "z": -140.5, "heading_deg": 90, "length": 24, "width": 21, "height": 4.0, "exponent": 1.7, "surface": "packed_dirt" }
+  ],
+
+  "water": [
+    {
+      "id": "rustback_river", "surface_height": -0.42,
+      "cooling_rate": 0.62, "drag_coefficient": 150, "quadratic_drag": 0.03, "reference_depth": 0.55, "deep_threshold": 1.0,
+      "polygon": [[2, -84], [44, -76], [100, -58], [205, -52], [205, -10], [140, -18], [100, -20], [50, -26], [2, -26]]
+    }
+  ],
+
+  "gates": [
+    { "name": "START / FINISH", "x": -130, "z": 42, "heading_deg": 0, "half_width": 26, "style": "arch" },
+    { "name": "CANYON SWEEP", "x": -40, "z": -140, "heading_deg": 90, "half_width": 34, "style": "pylons" },
+    { "name": "RIVER BEND", "x": 136, "z": -6, "heading_deg": 180, "half_width": 42, "style": "pylons" },
+    { "name": "SOUTH FLATS", "x": -46, "z": 132, "heading_deg": 270, "half_width": 44, "style": "pylons" }
+  ],
+
+  "spawn": { "x": -130, "z": 58, "heading_deg": 0 },
+
+  "boulders": [
+    [84.5, 74.5, 3.4], [77.5, 73, 2.2], [70, 47, 3.0], [62, 47, 2.6], [88, 83, 2.4], [58, 60, 1.6],
+    [6, -4, 3.0], [-4, 30, 2.4], [30, 60, 2.0], [20, 95, 2.6], [70, 104, 2.4], [150, 74, 2.6],
+    [112, -80, 2.2], [104, -62, 2.6], [40, -112, 2.2], [-20, -112, 1.9], [-86, -88, 2.6], [-104, -62, 2.0],
+    [-108, 18, 1.8], [-106, 62, 2.4], [-72, 92, 2.8], [-20, 108, 2.0], [-152, -20, 2.4], [-150, 84, 2.6],
+    [-60, 156, 2.4], [30, 160, 2.8], [110, 152, 3.0], [160, 10, 2.6], [160, -84, 2.8], [60, -162, 2.6]
+  ],
+  "scatter": { "pebbles": 1500, "shrubs": 900, "road_clearance": 3.0 },
+  "flags": { "spacing": 34.0, "offset": 3.5 }
+}

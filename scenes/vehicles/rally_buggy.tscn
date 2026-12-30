@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/vehicle/vehicle_controller.gd" id="1"]
+[ext_resource type="Resource" path="res://data/vehicles/rally_buggy.tres" id="2"]
+
+[node name="VehicleRoot" type="RigidBody3D"]
+script = ExtResource("1")
+config = ExtResource("2")
+
+[node name="ChassisMesh" type="MeshInstance3D" parent="."]
+
+[node name="CollisionHull" type="CollisionShape3D" parent="."]
+
+[node name="Wheel_FL" type="Node3D" parent="."]
+
+[node name="Wheel_FR" type="Node3D" parent="."]
+
+[node name="Wheel_RL" type="Node3D" parent="."]
+
+[node name="Wheel_RR" type="Node3D" parent="."]
+
+[node name="Socket_Exhaust_L" type="Marker3D" parent="."]
+
+[node name="Socket_Exhaust_R" type="Marker3D" parent="."]
+
+[node name="Socket_Engine_Heat" type="Marker3D" parent="."]
+
+[node name="Socket_Camera_Chase" type="Marker3D" parent="."]
+
+[node name="Socket_Driver" type="Marker3D" parent="."]
