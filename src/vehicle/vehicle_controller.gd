@@ -730,10 +730,7 @@ func ride_height() -> float:
 
 ## How far the springs settle under the parked vehicle.
 func parked_sag() -> float:
-	var stiffness: float = 0.0
-	for wheel: WheelState in suspension.wheels:
-		stiffness += wheel.axle.spring_rate
-	return mass * _gravity / stiffness
+	return config.parked_sag()
 
 
 func _restore(where: Transform3D, speed: float, heat: float) -> void:

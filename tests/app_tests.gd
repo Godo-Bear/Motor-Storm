@@ -155,9 +155,31 @@ func test_messy_models_are_sorted_out() -> void:
 	var one_piece: Node3D = _messy_car(1.0, false)
 	var whole: Node3D = CustomModel.arrange(one_piece, config)
 	check(whole.get_node("Wheel_FL").get_child_count() == 0, "a one-piece model gets no second set of wheels")
-	check(absf((whole.get_node("ChassisMesh").get_child(0) as MeshInstance3D).get_aabb().position.y - CustomModel.GROUND_HEIGHT) < 0.02, "it stands on the ground")
+	check(absf((whole.get_node("ChassisMesh").get_child(0) as MeshInstance3D).get_aabb().position.y - config.standing_hub_height() + config.axles[0].wheel_radius) < 0.02, "it stands on the ground")
 	whole.free()
 	one_piece.free()
+
+
+func test_models_fit_every_class() -> void:
+	for id: StringName in VehicleClasses.ids():
+		var config: VehicleConfig = VehicleClasses.config(id)
+		var model: Node3D = Node3D.new()
+		_box(model, "Body", Vector3(0, 90, 0), Vector3(60, 80, 420))
+		var base: float = config.axles[-1].mount.z - config.axles[0].mount.z
+		for axle: AxleConfig in config.axles:
+			var along: float = (axle.mount.z - config.axles[0].mount.z) / base * 280.0 - 140.0
+			for wheel_name: StringName in axle.wheel_names:
+				var side: float = 0.0 if axle.wheel_names.size() == 1 else (-90.0 if wheel_name.ends_with("L") else 90.0)
+				_box(model, "wheel_%s_%s" % ["front" if along < 0.0 else "rear", wheel_name], Vector3(side, 35, along), Vector3(25, 70, 70))
+		var fitted: Node3D = CustomModel.arrange(model, config)
+		var chassis: AABB = (fitted.get_node("ChassisMesh").get_child(0) as MeshInstance3D).get_aabb()
+		check(absf(chassis.size.z - base * 1.5) < 0.05, "%s: as long as its class: %s" % [id, chassis])
+		for axle: AxleConfig in config.axles:
+			for wheel_name: StringName in axle.wheel_names:
+				var holder: Node = fitted.get_node(String(wheel_name))
+				check(holder.get_child_count() == 1 and absf((holder.get_child(0) as MeshInstance3D).get_aabb().size.y - axle.wheel_radius * 2.0) < 0.01, "%s: %s is its own wheel" % [id, wheel_name])
+		fitted.free()
+		model.free()
 
 
 func test_every_body_builds() -> void:

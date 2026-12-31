@@ -21,9 +21,9 @@ VehicleRoot
 
 - **Units:** metres, with scale applied.
 - **Direction:** the nose points along Godot's -Z. In Blender that is +Y with the default glTF export. If the model faces the other way, set `model_yaw_offset_deg = 180`.
-- **Origin:** centred between the wheels, 0.76 m above the ground for the current buggy.
+- **Origin:** centred between the wheels, at the height the vehicle's origin has when parked (0.69 m above the ground for the buggy).
 - **Wheels:** separate objects whose axle runs along X. Do not put them under `ChassisMesh`.
-- **Buggy dimensions:** wheelbase 2.80 m, track 1.88 m front and 1.92 m rear, wheel radius 0.47 m. For other sizes, edit the `axle_front` and `axle_rear` values.
+- **Buggy dimensions:** wheelbase 2.80 m, track 1.88 m front and 1.92 m rear, wheel radius 0.47 m. For the other classes, use the `mount` and `wheel_radius` values in `data/vehicles/classes.json`. A bike has `Wheel_F` and `Wheel_R`; the big rig adds `Wheel_ML` and `Wheel_MR`.
 - **Parts:** panels come off in the order they appear in the file.
 
 ## Install
@@ -39,7 +39,7 @@ VehicleRoot
    godot --headless --script tools/check_model.gd -- res://assets/vehicles/my_buggy.glb
    ```
 
-3. The file name decides which car it is: `buggy`, `rally`, `truck` or `baja` replaces that body, and any other name adds a car to the garage.
+3. The file name decides which car it is: a class id from `data/vehicles/classes.json`, such as `buggy` or `monster`, replaces that body, and any other name adds a car to the garage. `drives_like` in a `.json` of the same name picks how the new car drives.
 4. To take wheel positions from the model, turn on **Use Model Wheel Pivots**. Wheel radius always comes from the axle data.
 5. Run `tools/build_web.sh` and commit `dist/`. Pushing to `main` on GitHub does this for you. Packs over 24 MiB are split automatically for Cloudflare.
 

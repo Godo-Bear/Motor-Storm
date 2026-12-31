@@ -7,10 +7,8 @@ extends RefCounted
 const FOLDER: String = "res://assets/vehicles/"
 const EXTENSIONS: PackedStringArray = ["glb", "gltf", "fbx", "tscn"]
 const WHEEL_WORDS: PackedStringArray = ["wheel", "tire", "tyre"]
-const LENGTH: float = 4.25
-## Height of the hubs and of the ground below the car's origin when it stands still.
-const HUB_HEIGHT: float = -0.22
-const GROUND_HEIGHT: float = -0.69
+## Length of a vehicle compared with the distance between its first and last axle.
+const LENGTH_PER_WHEELBASE: float = 1.52
 
 static var _found: Dictionary[StringName, String] = {}
 static var _searched: bool = false
@@ -137,65 +135,83 @@ static func arrange(model: Node3D, config: VehicleConfig, extra: Dictionary = {}
 	forward = forward.rotated(Vector3.UP, deg_to_rad(float(extra.get("turn_deg", 0.0))))
 	var turn: Basis = Basis.looking_at(forward).inverse()
 
-	# Four wheels, one in each corner, or none at all: a half-matched set would look broken.
-	var corners: Dictionary[StringName, Array] = {}
+	# A wheel for each end and side, or none at all: a half-matched set would look broken.
+	var front_axle: AxleConfig = config.axles[0]
+	var rear_axle: AxleConfig = config.axles[-1]
+	var spots: Dictionary[Node, Vector3] = {}
+	var nose: float = INF
+	var tail: float = -INF
 	for wheel: Node in groups:
 		var box: AABB = _bounds(_typed(groups[wheel]))
 		if box.size[box.size.max_axis_index()] > whole.size[whole.size.max_axis_index()] * 0.45:
-			corners.clear()
+			spots.clear()
 			break
-		var place: Vector3 = turn * (box.get_center() - whole.get_center())
-		var corner: StringName = StringName("Wheel_%s%s" % ["F" if place.z < 0.0 else "R", "L" if place.x < 0.0 else "R"])
+		spots[wheel] = turn * (box.get_center() - whole.get_center())
+		nose = minf(nose, spots[wheel].z)
+		tail = maxf(tail, spots[wheel].z)
+	var corners: Dictionary[StringName, Array] = {}
+	for wheel: Node in spots:
+		var along: float = lerpf(front_axle.mount.z, rear_axle.mount.z, inverse_lerp(nose, tail, spots[wheel].z) if tail > nose else 0.0)
+		var nearest: AxleConfig = front_axle
+		for axle: AxleConfig in config.axles:
+			if absf(axle.mount.z - along) < absf(nearest.mount.z - along):
+				nearest = axle
+		var corner: StringName = nearest.wheel_names[0 if spots[wheel].x < 0.0 else -1]
 		if not corners.has(corner):
 			corners[corner] = []
 		corners[corner].append_array(groups[wheel])
-	if corners.size() != 4:
-		corners.clear()
+	for corner: StringName in front_axle.wheel_names + rear_axle.wheel_names:
+		if not corners.has(corner):
+			corners.clear()
+			break
 
 	var factor: float
 	var shift: Vector3
 	var middle: Vector3 = turn * whole.get_center()
+	var hub_height: float = config.standing_hub_height()
 	var upright: Transform3D = Transform3D(turn, Vector3.ZERO)
 	if corners.is_empty():
-		factor = LENGTH / maxf((upright * whole).size.z, 0.001)
-		shift = Vector3(-middle.x * factor, GROUND_HEIGHT - (upright * whole).position.y * factor, -middle.z * factor)
+		factor = LENGTH_PER_WHEELBASE * (rear_axle.mount.z - front_axle.mount.z) / maxf((upright * whole).size.z, 0.001)
+		shift = Vector3(-middle.x * factor, hub_height - front_axle.wheel_radius - (upright * whole).position.y * factor, -middle.z * factor)
 	else:
-		var hubs: Dictionary[StringName, Vector3] = {}
-		var center: Vector3 = Vector3.ZERO
-		for corner: StringName in corners:
-			hubs[corner] = turn * _bounds(_typed(corners[corner])).get_center()
-			center += hubs[corner] * 0.25
-		var base: float = absf(hubs[&"Wheel_FL"].z - hubs[&"Wheel_RL"].z)
-		var front_z: float = config.axles[0].mount.z
-		var rear_z: float = config.axles[config.axles.size() - 1].mount.z
-		factor = (rear_z - front_z) / maxf(base, 0.001)
-		shift = Vector3(-center.x * factor, HUB_HEIGHT - center.y * factor, (front_z + rear_z) * 0.5 - center.z * factor)
+		var front: Vector3 = _middle_of(corners, front_axle, turn)
+		var rear: Vector3 = _middle_of(corners, rear_axle, turn)
+		var center: Vector3 = (front + rear) * 0.5
+		factor = (rear_axle.mount.z - front_axle.mount.z) / maxf(absf(front.z - rear.z), 0.001)
+		shift = Vector3(-center.x * factor, hub_height - center.y * factor, (front_axle.mount.z + rear_axle.mount.z) * 0.5 - center.z * factor)
 	factor *= float(extra.get("size", 1.0))
 	shift.y += float(extra.get("lift", 0.0))
 	var fit: Transform3D = Transform3D(turn.scaled(Vector3.ONE * factor), shift)
 
 	var result: Node3D = Node3D.new()
 	var in_wheel: Dictionary[Node, bool] = {}
-	for corner: StringName in [&"Wheel_FL", &"Wheel_FR", &"Wheel_RL", &"Wheel_RR"]:
-		var holder: Node3D = Node3D.new()
-		holder.name = corner
-		result.add_child(holder)
-		if corners.is_empty():
-			# The wheels are part of the body: an empty holder keeps built-in wheels away.
-			continue
-		var box: AABB = fit * _bounds(_typed(corners[corner]))
-		var axle: AxleConfig = config.axles[0] if String(corner).contains("_F") else config.axles[config.axles.size() - 1]
-		var grow: float = axle.wheel_radius * 2.0 / maxf(maxf(box.size.y, box.size.z), 0.01)
-		var center_wheel: Transform3D = Transform3D(Basis.from_scale(Vector3.ONE * grow), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -box.get_center()) * fit
-		for piece: Dictionary in corners[corner]:
-			in_wheel[piece["node"]] = true
-		holder.add_child(_merge(_typed(corners[corner]), center_wheel, config))
+	for axle: AxleConfig in config.axles:
+		for corner: StringName in axle.wheel_names:
+			var holder: Node3D = Node3D.new()
+			holder.name = corner
+			result.add_child(holder)
+			if not corners.has(corner):
+				# Part of the body, or a wheel this model does not have: an empty holder keeps built-in ones away.
+				continue
+			var box: AABB = fit * _bounds(_typed(corners[corner]))
+			var grow: float = axle.wheel_radius * 2.0 / maxf(maxf(box.size.y, box.size.z), 0.01)
+			var center_wheel: Transform3D = Transform3D(Basis.from_scale(Vector3.ONE * grow), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -box.get_center()) * fit
+			for piece: Dictionary in corners[corner]:
+				in_wheel[piece["node"]] = true
+			holder.add_child(_merge(_typed(corners[corner]), center_wheel, config))
 	var chassis_pieces: Array[Dictionary] = pieces.filter(func(piece: Dictionary) -> bool: return not in_wheel.has(piece["node"]))
 	var chassis: Node3D = Node3D.new()
 	chassis.name = "ChassisMesh"
 	result.add_child(chassis)
 	chassis.add_child(_merge(chassis_pieces, fit, config))
 	return result
+
+
+static func _middle_of(corners: Dictionary[StringName, Array], axle: AxleConfig, turn: Basis) -> Vector3:
+	var sum: Vector3 = Vector3.ZERO
+	for corner: StringName in axle.wheel_names:
+		sum += turn * _bounds(_typed(corners[corner])).get_center()
+	return sum / axle.wheel_names.size()
 
 
 static func _typed(values: Array) -> Array[Dictionary]:

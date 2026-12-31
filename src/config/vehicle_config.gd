@@ -73,6 +73,19 @@ enum VehicleClass { RALLY_CAR, DUNE_BUGGY, MOTORCYCLE, ATV, MONSTER_TRUCK, OFFRO
 @export var balance: BalanceConfig
 
 
+## How far the springs settle under the parked vehicle.
+func parked_sag() -> float:
+	var stiffness: float = 0.0
+	for axle: AxleConfig in axles:
+		stiffness += axle.spring_rate * axle.wheel_names.size()
+	return mass * (ProjectSettings.get_setting("physics/3d/default_gravity") as float) * gravity_scale / stiffness
+
+
+## Height of the front hubs relative to the vehicle's origin when it stands still.
+func standing_hub_height() -> float:
+	return axles[0].mount.y - axles[0].rest_length + parked_sag()
+
+
 ## Returns human-readable problems; empty means the config is usable.
 func validate() -> PackedStringArray:
 	var problems: PackedStringArray = PackedStringArray()

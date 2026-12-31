@@ -7,7 +7,8 @@ Off-road festival racer built in Godot 4.6 (typed GDScript, Jolt Physics, fixed-
 - **Play Online:** up to six drivers in a room. Send friends the invite link or the four-letter code, or use Quick Match to race strangers. Bots fill empty seats.
 - **Split Screen:** two players on one device, racing or in a stunt battle, on one keyboard or with gamepads.
 - **Stunts:** three stunt parks against the clock, with bronze, silver and gold medals.
-- **Garage:** four bodies, ten paints, plus any car model uploaded to `assets/vehicles/`. Prize money buys six upgrades with five levels each.
+- **Nine vehicle classes:** bike, ATV, Baja bug, buggy, rally car, race truck, mudplugger, monster truck and big rig, each with its own weight, grip and springs. Heavy ones drive over light ones and flatten them, and every race mixes them.
+- **Garage:** all nine vehicles, ten paints, plus any car model uploaded to `assets/vehicles/`. Prize money buys six upgrades with five levels each.
 - **Tracks that change:** wheels dig ruts, storms move in, fords rise and shortcuts are blasted open during a race.
 - **Driving School:** a two-minute tutorial.
 - **Accounts:** username and password, so progress follows the player between devices.
@@ -81,7 +82,9 @@ All handling numbers are data. Nothing below needs a code change.
 
 | File | Controls |
 | --- | --- |
-| `data/vehicles/rally_buggy.tres` | Mass, suspension, tires, engine, steering, air control, landing, heat, damage |
+| `data/vehicles/rally_buggy.tres` | The reference buggy: mass, suspension, tires, engine, steering, air control, landing, heat, damage |
+| `data/vehicles/classes.json` | How each vehicle class differs from the reference: size, mass, wheels, grip, strength |
+| `data/rivals/lineups.json` | Which rival drives which class on each track |
 | `data/surfaces/surface_library.tres` | Grip, drag, sink, heat, particles and sound per surface |
 | `data/tracks/*.json` | Route, jumps, water, rocks, gates, shortcuts, boundaries, and under `evolution` the storm, flood and blasts |
 | `data/biomes/*.tres` | Sky, sun, fog, weather, plants and ground colours per region |
@@ -97,6 +100,12 @@ Print acceleration, braking, cornering, jump and cooling figures after a change:
 
 ```bash
 godot --headless --fixed-fps 60 --script tools/handling_report.gd
+```
+
+Compare the vehicle classes, or only the ones you name:
+
+```bash
+godot --headless --fixed-fps 60 --script tools/class_report.gd -- bike monster
 ```
 
 ## Test
