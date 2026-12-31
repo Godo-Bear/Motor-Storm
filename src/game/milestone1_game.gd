@@ -27,6 +27,8 @@ var is_ready: bool = false
 func _ready() -> void:
 	Engine.time_scale = 1.0
 	PlayerInput.register_actions()
+	if OS.has_feature("web"):
+		_lighten_graphics()
 	hud.visible = false
 	title.visible = not headless
 	if not headless:
@@ -66,6 +68,14 @@ func _ready() -> void:
 	vfx.prewarm(vehicle.global_position + Vector3(0, -6, 0))
 	is_ready = true
 	title.ready_to_start = true
+
+
+## Browsers often run on integrated graphics: drop the costliest effects there.
+func _lighten_graphics() -> void:
+	var sun: DirectionalLight3D = $Sun
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 65.0
+	($WorldEnvironment as WorldEnvironment).environment.glow_enabled = false
 
 
 func spawn_transform() -> Transform3D:
