@@ -171,8 +171,11 @@ func show_lobby() -> void:
 		_fill_summary(choices, settings)
 	body.add_child(UiKit.panel(choices))
 	column.add_child(body)
-	_wait_label = UiKit.text("", 30, UiKit.YELLOW)
-	column.add_child(_wait_label)
+	var gap: Control = Control.new()
+	gap.custom_minimum_size.y = 14
+	players.add_child(gap)
+	_wait_label = UiKit.text("", 30, UiKit.YELLOW, 460.0)
+	players.add_child(_wait_label)
 	_wait_until = Time.get_ticks_msec() + int(room.get("wait", 0)) if float(room.get("wait", 0)) > 0.0 else 0
 	var buttons: HBoxContainer = UiKit.row(30)
 	var first: Button = null
@@ -185,7 +188,7 @@ func show_lobby() -> void:
 		_wait_label.text = "Waiting for %s to start." % _name_of(int(room["host"]))
 	var away: Button = UiKit.button("LEAVE", app.click(leave), 38)
 	buttons.add_child(away)
-	column.add_child(buttons)
+	players.add_child(buttons)
 	page.add_child(column)
 	app.open_page(page, leave)
 	(first if first != null else away).grab_focus()

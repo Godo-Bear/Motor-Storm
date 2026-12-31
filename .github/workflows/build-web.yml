@@ -44,7 +44,9 @@ jobs:
       - name: Import
         run: godot --headless --import
       - name: Test
-        run: godot --headless --fixed-fps 120 --script tests/run_tests.gd
+        run: |
+          godot --headless --fixed-fps 120 --script tests/run_tests.gd
+          godot --headless --fixed-fps 120 --script tests/app_tests.gd
       - name: Build
         run: tools/build_web.sh
       - name: Commit the new build

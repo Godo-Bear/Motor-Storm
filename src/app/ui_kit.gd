@@ -79,7 +79,8 @@ static func button(text: String, action: Callable, font_size: int = 40, primary:
 		made.add_theme_stylebox_override(&"hover", plate(YELLOW))
 		for state: StringName in [&"font_color", &"font_hover_color", &"font_focus_color"]:
 			made.add_theme_color_override(state, DARK)
-	made.pressed.connect(action)
+	if action.is_valid():
+		made.pressed.connect(action)
 	made.mouse_entered.connect(func() -> void:
 		if not made.disabled:
 			made.grab_focus())

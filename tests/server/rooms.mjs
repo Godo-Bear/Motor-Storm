@@ -1,6 +1,6 @@
 // Checks the online rooms against a running server:
-//   npx wrangler dev --port 8790   and then   node tests/server/rooms.mjs ws://127.0.0.1:8790
-const base = process.argv[2] || 'ws://127.0.0.1:8790';
+//   npx wrangler dev --port 8787   and then   node tests/server/rooms.mjs ws://127.0.0.1:8787
+const base = process.argv[2] || 'ws://127.0.0.1:8787';
 let checks = 0;
 let failed = 0;
 const ok = (good, name) => { checks += 1; if (!good) { failed += 1; console.log('FAIL', name); } };

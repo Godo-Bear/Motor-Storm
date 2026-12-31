@@ -196,15 +196,25 @@ func test_touch_controls_press_the_same_actions() -> void:
 
 # --- Tracks ---------------------------------------------------------------------------------------
 
+func load_race(setup: RaceSetup) -> RaceGame:
+	var game: RaceGame = (load("res://scenes/race.tscn") as PackedScene).instantiate()
+	game.setup = setup
+	root.add_child(game)
+	while not game.is_ready:
+		await process_frame
+	return game
+
+
+func ticks(count: int) -> void:
+	for i: int in count:
+		await physics_frame
+
+
 func test_every_track_builds_with_a_drivable_road() -> void:
 	for entry: Dictionary in App.TRACKS:
 		var setup: RaceSetup = RaceSetup.new()
 		setup.track_file = "res://data/tracks/%s.json" % entry["id"]
-		var game: RaceGame = (load("res://scenes/race.tscn") as PackedScene).instantiate()
-		game.setup = setup
-		root.add_child(game)
-		while not game.is_ready:
-			await process_frame
+		var game: RaceGame = await load_race(setup)
 		var steepest: float = 0.0
 		var route: TrackRoute = game.track.route
 		for i: int in route.points.size():
@@ -219,3 +229,219 @@ func test_every_track_builds_with_a_drivable_road() -> void:
 			check(Vector2(on_road.x - center.x, on_road.z - center.z).length() < (gate["half_width"] as float), "%s: %s spans the road" % [entry["id"], gate["name"]])
 		game.free()
 		await process_frame
+
+
+# --- Money and upgrades ---------------------------------------------------------------------------
+
+func test_upgrades_cost_money_and_end_at_the_top() -> void:
+	check(not Upgrades.buy("engine") and Progress.upgrade_level("engine") == 0, "nothing without money")
+	Economy.pay(100000)
+	var spent: int = 0
+	for level: int in Upgrades.max_level():
+		spent += Upgrades.price("engine")
+		check(Upgrades.buy("engine"), "level %d" % (level + 1))
+	check(Upgrades.price("engine") < 0 and not Upgrades.buy("engine"), "the top level is the end")
+	check(Progress.credits == 100000 - spent and Progress.earned == 100000, "%d credits left" % Progress.credits)
+	check(not Upgrades.buy("wings"), "no such part")
+
+
+func test_upgrades_change_a_copy_of_the_car() -> void:
+	var base: VehicleConfig = load("res://data/vehicles/rally_buggy.tres")
+	var before: float = base.heat.boost_acceleration
+	var damping: float = base.axles[0].bump_damping
+	var tuned: VehicleConfig = Upgrades.tuned(base, Upgrades.uniform(5))
+	check(tuned.heat.boost_acceleration > before and tuned.tires.mu_lateral > base.tires.mu_lateral, "better numbers")
+	check(tuned.axles[0].bump_damping > damping, "axles too")
+	check(base.heat.boost_acceleration == before and base.axles[0].bump_damping == damping, "the original is untouched")
+	var cleaned: Dictionary = Upgrades.clean({"engine": 99, "tires": -3, "wings": 2, "nitro": "x"})
+	check(cleaned["engine"] == 5 and int(cleaned.get("tires", 0)) == 0 and not cleaned.has("wings") and not cleaned.has("nitro"), "junk levels are cleaned: %s" % cleaned)
+
+
+func test_prizes_reward_better_results() -> void:
+	var last: int = 1 << 30
+	for place: int in range(1, 7):
+		var prize: int = Economy.total(Economy.race_payout(place, true, false, 1.0, 0, false))
+		check(prize < last and prize > 0, "place %d pays %d" % [place, prize])
+		last = prize
+	check(Economy.total(Economy.race_payout(1, true, true, 1.0, 0, false)) > Economy.total(Economy.race_payout(1, true, false, 1.0, 0, false)), "the tour pays more")
+	check(Economy.total(Economy.race_payout(3, true, false, 1.0, 4, true)) > Economy.total(Economy.race_payout(3, true, false, 1.0, 0, false)), "stunts and records pay")
+	check(Economy.medal_payout(3, 0) > Economy.medal_payout(3, 3) and Economy.medal_payout(0, 0) == 0, "a new medal pays most")
+	check(Economy.format(1234567) == "1,234,567 CR", Economy.format(1234567))
+
+
+func test_money_survives_saving_and_merging() -> void:
+	Economy.pay(3000)
+	Upgrades.buy("tires")
+	Progress.offer_stunt("canyon_jam", 2, 8000)
+	var cloud: String = Progress.serialise()
+	var left: int = Progress.credits
+	Progress.reset()
+	Economy.pay(500)
+	Progress.offer_stunt("canyon_jam", 1, 3000)
+	Progress.merge(cloud)
+	check(Progress.credits == left and Progress.upgrade_level("tires") == 1, "the save that earned more wins")
+	check(Progress.stunt_medal("canyon_jam") == 2 and Progress.stunt_score("canyon_jam") == 8000, "best medal kept")
+	Progress.apply("{\"credits\":-5,\"earned\":\"x\",\"upgrades\":[1],\"stunts\":{\"canyon_jam\":4}}")
+	check(Progress.credits >= 0 and Progress.upgrade_level("tires") == 0 and Progress.stunt_medal("canyon_jam") == 0, "junk is harmless")
+
+
+# --- Stunts ---------------------------------------------------------------------------------------
+
+func test_stunt_events_open_in_order() -> void:
+	check(StuntEvents.is_open(0) and not StuntEvents.is_open(1), "only the first is open")
+	Progress.offer_stunt(StuntEvents.all()[0]["id"], 1, 3000)
+	check(StuntEvents.is_open(1) and not StuntEvents.is_open(2), "a medal opens the next")
+	for event: Dictionary in StuntEvents.all():
+		check(FileAccess.file_exists("res://data/tracks/%s.json" % event["track"]), "park for %s" % event["id"])
+		check(StuntJudge.medal_for(int(event["targets"][0]) - 1, event) == 0 and StuntJudge.medal_for(int(event["targets"][2]), event) == 3, "targets of %s" % event["id"])
+	var rules: Dictionary = StuntEvents.scoring()
+	check(StuntJudge.rate(Vector3i(2, 0, 0), 2.0, rules) > StuntJudge.rate(Vector3i(1, 0, 0), 2.0, rules), "two flips beat one")
+
+
+func test_a_flip_scores_in_every_stunt_park() -> void:
+	for i: int in StuntEvents.all().size():
+		var game: RaceGame = await load_race(StuntEvents.make_setup(i))
+		var car: VehicleController = game.vehicle
+		var driver: ScriptedInput = ScriptedInput.new()
+		game.add_child(driver)
+		game.begin_race()
+		await ticks(500)
+		car.input_provider = driver
+		driver.script_callback = func(_tick: int, vehicle: VehicleController, frame: InputFrame) -> void:
+			frame.throttle = 0.7
+			if vehicle.is_airborne():
+				frame.air_pitch = 1.0 if vehicle.stunts.rotation.x < TAU - 2.2 else 0.0
+		var ramp: Dictionary = game.track.data["stamps"].filter(func(s: Dictionary) -> bool: return s["type"] == "kicker")[0]
+		var forward: Vector3 = TrackBuilder.heading_vector(ramp["heading_deg"])
+		var at: Vector3 = Vector3(ramp["x"], 0, ramp["z"]) - forward * (float(ramp["length"]) * 0.5 + 12.0)
+		var where: Transform3D = game.track.sampler.settle_on_ground(Transform3D(Basis.looking_at(forward), at), car.ride_height())
+		car.restart(where)
+		car.place(where, 32.0)
+		var judge: StuntJudge = game.seats[0].judge
+		await ticks(480)
+		check(judge.best_trick == "BACKFLIP" and judge.score >= 400, "%s: %s for %d" % [StuntEvents.all()[i]["id"], judge.best_trick, judge.score])
+		game.free()
+		await process_frame
+
+
+# --- Tracks that change ---------------------------------------------------------------------------
+
+func test_wheels_dig_ruts() -> void:
+	var wear: TrackWear = TrackWear.new(100.0)
+	for pass_number: int in 12:
+		wear.dig(1, Vector3(10.0, 0.0, 5.0))
+		wear.dig(1, Vector3(20.0, 0.0, 5.0))
+	check(wear.at(Vector3(10.0, 0.0, 5.0)) > 0.02 and wear.at(Vector3(-40.0, 0.0, 5.0)) == 0.0, "worn where driven: %.3f" % wear.at(Vector3(10.0, 0.0, 5.0)))
+	wear.dig(1, Vector3(900.0, 0.0, 900.0))
+	wear.clear()
+	check(wear.at(Vector3(10.0, 0.0, 5.0)) == 0.0, "a new race starts fresh")
+
+
+func test_tracks_change_as_the_race_goes_on() -> void:
+	for id: String in ["milestone1", "amazon_mudline", "niseko_whiteout"]:
+		var setup: RaceSetup = RaceSetup.new()
+		setup.track_file = "res://data/tracks/%s.json" % id
+		var game: RaceGame = await load_race(setup)
+		var plan: Dictionary = game.track.data["evolution"]
+		var news: Array[String] = []
+		game.evolution.announced.connect(func(title: String, _detail: String) -> void: news.append(title))
+		game.race.start(false)
+		await ticks(5)
+		var closed: int = game.track.closed_detours.size()
+		check(news.is_empty() and game.evolution.storm == 0.0 and closed == (plan.get("blasts", []) as Array).size(), "%s starts calm" % id)
+		game.racer.gates_passed = game.race.lap_count * game.race.gates.size() - 1
+		await ticks(120 * 25)
+		check(game.track.closed_detours.is_empty() and (closed == 0 or news.has("SHORTCUT OPEN")), "%s opens its shortcuts" % id)
+		if plan.has("storm"):
+			check(game.evolution.storm > 0.9 and game.track.sampler.weather_grip < 1.0, "%s: storm %.2f" % [id, game.evolution.storm])
+		game.evolution.reset()
+		check(game.evolution.storm == 0.0 and game.track.closed_detours.size() == closed, "%s resets" % id)
+		game.free()
+		await process_frame
+
+
+# --- Two players and online -----------------------------------------------------------------------
+
+func test_split_screen_keeps_two_players_apart() -> void:
+	var setup: RaceSetup = RaceSetup.new()
+	setup.mode = RaceSetup.Mode.SPLIT
+	setup.drivers.clear()
+	setup.drivers.append(RaceSetup.Driver.make("PLAYER 1", &"buggy", Color.RED, {}, &"wasd"))
+	setup.drivers.append(RaceSetup.Driver.make("PLAYER 2", &"rally", Color.BLUE, {}, &"arrows"))
+	var game: RaceGame = await load_race(setup)
+	check(game.seats.size() == 2 and game.seats[0].input != game.seats[1].input, "a seat each")
+	game.begin_race()
+	await ticks(500)
+	var start: Vector3 = game.seats[0].vehicle.global_position
+	var other: Vector3 = game.seats[1].vehicle.global_position
+	var key: InputEventKey = InputEventKey.new()
+	key.keycode = KEY_UP
+	key.physical_keycode = KEY_UP
+	key.pressed = true
+	Input.parse_input_event(key)
+	await ticks(240)
+	check(game.seats[0].vehicle.global_position.distance_to(start) < 1.0, "player one stays put")
+	check(game.seats[1].vehicle.global_position.distance_to(other) > 5.0, "player two drives")
+	key.pressed = false
+	Input.parse_input_event(key)
+	game.free()
+	await process_frame
+
+
+func test_split_screen_hands_out_controls() -> void:
+	check(SplitPage.default_controls([] as Array[int]) == ([&"wasd", &"arrows"] as Array[StringName]), "one keyboard")
+	check(SplitPage.default_controls([3] as Array[int]) == ([&"wasd", &"pad3"] as Array[StringName]), "keyboard and pad")
+	check(SplitPage.default_controls([0, 1] as Array[int]) == ([&"pad0", &"pad1"] as Array[StringName]), "two pads")
+
+
+func test_car_states_survive_the_wire() -> void:
+	var sent: CarState = CarState.new()
+	sent.id = 11
+	sent.position = Vector3(123.45, -6.7, 890.1)
+	sent.rotation = Quaternion(Vector3(1, 2, 3).normalized(), 1.1)
+	sent.velocity = Vector3(30.0, -4.0, 12.0)
+	sent.gates_passed = 17
+	sent.score = 123456
+	sent.boosting = true
+	var bytes: PackedByteArray = CarState.pack([sent, sent] as Array[CarState])
+	var got: Array[CarState] = CarState.unpack(bytes)
+	check(bytes.size() == 2 * CarState.SIZE and got.size() == 2, "%d bytes" % bytes.size())
+	check(got[1].id == 11 and got[1].gates_passed == 17 and got[1].score == 123456 and got[1].boosting and not got[1].airborne, "facts")
+	check(got[1].position.distance_to(sent.position) < 0.01 and got[1].velocity.distance_to(sent.velocity) < 0.05 and got[1].rotation.angle_to(sent.rotation) < 0.01, "motion")
+	var noise: RandomNumberGenerator = RandomNumberGenerator.new()
+	noise.seed = 5
+	for i: int in 200:
+		var junk: PackedByteArray = PackedByteArray()
+		for b: int in noise.randi_range(0, 120):
+			junk.append(noise.randi() & 255)
+		for state: CarState in CarState.unpack(junk):
+			check(state.position.is_finite() and state.rotation.is_finite() and state.velocity.is_finite() and state.velocity.length() < 400.0, "junk stays finite")
+
+
+func test_rooms_hand_over_only_safe_values() -> void:
+	var rows: Array[Dictionary] = OnlineHub.read_grid([{"id": 10, "bot": true, "name": ""}, {"id": 2, "name": "A name far too long for this", "body": "../secret", "paint": "zzz", "levels": {"engine": 50}}])
+	check(rows[0]["bot"] and rows[1]["body"] == &"buggy" and (rows[1]["name"] as String).length() <= 16, "cleaned")
+	check(int(rows[1]["levels"]["engine"]) <= Upgrades.max_level(), "levels within range")
+	var setup: RaceSetup = OnlineHub.make_setup({"kind": "stunt", "track": "stunt_dunes", "laps": 3, "bots": true, "tuned": false}, null, "Ann")
+	check(setup.is_stunt() and setup.mode == RaceSetup.Mode.ONLINE and setup.drivers[0].levels.is_empty(), "stunt battle, equal cars")
+
+
+func test_a_remote_car_follows_its_reports() -> void:
+	var game: RaceGame = await load_race(RaceSetup.new())
+	var car: VehicleController = game.vehicle
+	game.begin_race()
+	await ticks(400)
+	car.puppet = NetPuppet.new()
+	var state: CarState = CarState.capture(0, game.racer, 0.0)
+	state.position += Vector3(3.0, 0.0, 2.0)
+	for i: int in 30:
+		state.sent_at = Time.get_ticks_msec()
+		car.puppet.receive(state, Time.get_ticks_msec(), 0.0)
+		await ticks(8)
+	check(car.global_position.distance_to(state.position) < 0.4, "off by %.2f m" % car.global_position.distance_to(state.position))
+	state.position += Vector3(40.0, 0.0, 0.0)
+	car.puppet.receive(state, Time.get_ticks_msec(), 0.0)
+	await ticks(4)
+	check(car.global_position.distance_to(state.position) < 1.0, "long gaps are jumped")
+	game.free()
+	await process_frame

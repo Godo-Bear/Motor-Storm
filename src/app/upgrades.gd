@@ -22,8 +22,10 @@ static func max_level() -> int:
 	return (data()["costs"] as Array).size()
 
 
-## Price of the next level, or -1 when maxed out.
+## Price of the next level, or -1 when maxed out or unknown.
 static func price(id: String) -> int:
+	if not all().any(func(row: Dictionary) -> bool: return row["id"] == id):
+		return -1
 	var level: int = Progress.upgrade_level(id)
 	return -1 if level >= max_level() else int(data()["costs"][level])
 

@@ -170,6 +170,9 @@ func show_home() -> void:
 	grid.add_theme_constant_override(&"v_separation", 14)
 	var entries: Array[Array] = [["QUICK RACE", show_quick], ["PLAY ONLINE", online.open], ["STUNTS", _stunts.open], ["SPLIT SCREEN", _split.open],
 		["GARAGE", _garage.open.bind(false)], ["DRIVING SCHOOL", start_tutorial]]
+	# Two people cannot share a phone's touch controls.
+	if touch and Input.get_connected_joypads().is_empty():
+		entries.remove_at(3)
 	for entry: Array in entries:
 		var pick: Button = UiKit.button(entry[0], click(entry[1]), 40)
 		pick.custom_minimum_size.x = 330
@@ -555,7 +558,7 @@ func _on_race_finished(classification: Array[Dictionary]) -> void:
 		_stunts.show_result(game.seats[0].judge, setup.stunt)
 		return
 	var is_record: bool = false
-	# A lap set with better parts than the garage holds would not be the player's own.
+	# In split screen it may be somebody else's lap.
 	if game.racer.best_lap > 0.0 and not setup.is_split():
 		is_record = Progress.offer_lap(setup.track_file.get_file().get_basename(), game.racer.best_lap)
 	var qualified: bool = false
