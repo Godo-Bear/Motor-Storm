@@ -1,6 +1,9 @@
-// Accounts for Project Overide: username + password, one saved game each.
+// Accounts (username + password, one saved game each) and online rooms for Project Overide.
 // Runs in front of the static game files on Cloudflare Workers; see wrangler.jsonc.
 import { DurableObject } from 'cloudflare:workers';
+import { openRoom } from './rooms.js';
+
+export { Matchmaker, Room } from './rooms.js';
 
 const USERNAME = /^[A-Za-z0-9_-]{3,20}$/;
 const KEY = /^[A-Za-z0-9+/=]{40,64}$/; // the browser sends a stretched key, never the password
@@ -39,15 +42,15 @@ export default {
 
 async function route(request, env, action) {
   const account = (name) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('user:' + name.toLowerCase()));
+  // One address may not hammer many accounts or rooms.
+  const gate = () => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('ip:' + (request.headers.get('CF-Connecting-IP') || 'local')));
+  if (action.startsWith('room/')) return openRoom(request, env, action.slice(5), (...limit) => gate().allow(...limit));
   if (action === 'status' && request.method === 'GET') return json({ accounts: true });
 
   if ((action === 'signup' || action === 'login') && request.method === 'POST') {
     const body = await readJson(request, MAX_SAVE_BYTES + 1024);
     if (!body || !USERNAME.test(body.username) || !KEY.test(body.key)) return json({ error: 'Check the username and password.' }, 400);
-    // One address may not hammer many accounts.
-    const address = request.headers.get('CF-Connecting-IP') || 'local';
-    const gate = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('ip:' + address));
-    const allowed = await gate.allow(action, action === 'signup' ? 10 : 40, 3600 * 1000);
+    const allowed = await gate().allow(action, action === 'signup' ? 10 : 40, 3600 * 1000);
     if (!allowed) return json({ error: 'Too many tries. Wait a while and try again.' }, 429);
     const result = action === 'signup'
       ? await account(body.username).signUp(body.username, body.key, cleanSave(body.progress))

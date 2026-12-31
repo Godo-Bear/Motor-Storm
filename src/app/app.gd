@@ -1,6 +1,7 @@
 class_name App
 extends Node
-## The whole game around the races: home screen, world tour, garage, tutorial, pause and results.
+## The whole game around the races: home screen, world tour, tutorial, pause and results. Bigger
+## menus live in src/app/pages.
 ## Exactly one RaceGame exists at a time; behind the menus it shows the player's parked car.
 
 const RACE_SCENE: String = "res://scenes/race.tscn"
@@ -17,18 +18,24 @@ const TRACKS: Array[Dictionary] = [
 const PAINTS: Array[Color] = [
 	Color(0.0, 0.56, 0.70), Color(0.90, 0.16, 0.08), Color(1.0, 0.48, 0.05), Color(1.0, 0.78, 0.08), Color(0.42, 0.72, 0.14),
 	Color(0.10, 0.28, 0.80), Color(0.48, 0.18, 0.74), Color(0.92, 0.22, 0.52), Color(0.88, 0.88, 0.86), Color(0.10, 0.10, 0.12)]
-const BODY_NAMES: Dictionary[StringName, String] = {&"buggy": "BUGGY", &"rally": "RALLY", &"truck": "TRUCK", &"baja": "BAJA"}
-const SKILLS: Array[Dictionary] = [{"name": "ROOKIE", "skill": 0.90}, {"name": "PRO", "skill": 0.98}, {"name": "LEGEND", "skill": 1.06}]
+## Harder rivals bring better cars and pay better.
+const SKILLS: Array[Dictionary] = [
+	{"name": "ROOKIE", "skill": 0.90, "level": 0, "pay": 0.6}, {"name": "PRO", "skill": 0.98, "level": 1, "pay": 1.0}, {"name": "LEGEND", "skill": 1.06, "level": 3, "pay": 1.5}]
 
 var game: RaceGame
 var account: Account
 var touch: bool = false
+var online: OnlineHub
 
 var _layer: CanvasLayer
 var _screen: Control
 var _touch_controls: TouchControls
 var _coach: TutorialCoach
 var _voice: AudioStreamPlayer
+var _cash: AudioStreamPlayer
+var _garage: GaragePage
+var _stunts: StuntPage
+var _split: SplitPage
 var _show_car: VehicleController
 var _loading: bool = false
 var _in_race: bool = false
@@ -52,6 +59,16 @@ func _ready() -> void:
 	_voice.stream = load("res://assets/audio/shift_pop.wav")
 	_voice.volume_db = -14.0
 	add_child(_voice)
+	_cash = AudioStreamPlayer.new()
+	_cash.stream = load("res://assets/audio/cash.wav")
+	_cash.volume_db = -8.0
+	add_child(_cash)
+	_garage = GaragePage.new(self)
+	_stunts = StuntPage.new(self)
+	_split = SplitPage.new(self)
+	online = OnlineHub.new()
+	online.app = self
+	add_child(online)
 	account = Account.new()
 	add_child(account)
 	account.changed.connect(_on_account_changed)
@@ -59,10 +76,11 @@ func _ready() -> void:
 	setup.track_file = HOME_TRACK
 	await load_game(setup)
 	show_home()
+	online.check_invite()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _in_race and not _loading and _screen == null:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _in_race and not _loading and _screen == null and not online.is_racing():
 		show_pause()
 
 
@@ -85,28 +103,28 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- Screens --------------------------------------------------------------------------------------
 
-func _open(screen: Control, back: Callable = Callable()) -> void:
-	_close()
+func open_page(screen: Control, back: Callable = Callable()) -> void:
+	close_page()
 	_screen = screen
 	_back = back
 	_layer.add_child(screen)
 
 
-func _close() -> void:
+func close_page() -> void:
 	if _screen != null:
 		_screen.queue_free()
 		_screen = null
 	_back = Callable()
 
 
-func _click(action: Callable) -> Callable:
+func click(action: Callable) -> Callable:
 	return func() -> void:
 		_voice.play()
 		action.call()
 
 
 ## Standard layout: title and content down the left, 3D view on the right.
-func _left_page(heading: String, width: float = 640.0) -> VBoxContainer:
+func left_page(heading: String, width: float = 640.0) -> VBoxContainer:
 	var column: VBoxContainer = UiKit.column(14)
 	column.custom_minimum_size.x = width
 	column.position = Vector2(90, 52)
@@ -116,7 +134,7 @@ func _left_page(heading: String, width: float = 640.0) -> VBoxContainer:
 
 
 ## Scrolls when a short phone screen cannot fit everything.
-func _scroller(content: Control, height: float, width: float) -> ScrollContainer:
+func scroller(content: Control, height: float, width: float) -> ScrollContainer:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(width, height)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -129,10 +147,10 @@ func _scroller(content: Control, height: float, width: float) -> ScrollContainer
 func show_home() -> void:
 	_in_race = false
 	get_tree().paused = false
-	_ensure_showcase()
+	ensure_showcase()
 	var page: Control = UiKit.page()
 	page.add_child(UiKit.shade())
-	var column: VBoxContainer = _left_page("")
+	var column: VBoxContainer = left_page("")
 	var logo: VBoxContainer = UiKit.column(-34)
 	logo.add_child(UiKit.title("PROJECT", 124))
 	logo.add_child(UiKit.title("OVERIDE", 160, UiKit.ORANGE))
@@ -143,29 +161,36 @@ func show_home() -> void:
 	elif int(Progress.tour["stop"]) > 0:
 		var stop: Dictionary = WorldTour.stops()[WorldTour.current_stop()]
 		tour_note = "NEXT: %s, %s" % [stop["place"], stop["country"]]
-	var first: Button = UiKit.button("WORLD TOUR", _click(show_tour), 56, true)
+	var first: Button = UiKit.button("WORLD TOUR", click(show_tour), 56, true)
 	column.add_child(first)
 	column.add_child(UiKit.text(tour_note, 24, UiKit.YELLOW))
-	column.add_child(UiKit.button("QUICK RACE", _click(show_quick), 46))
-	var pair: HBoxContainer = UiKit.row(30)
-	pair.add_child(UiKit.button("GARAGE", _click(show_garage), 38))
-	pair.add_child(UiKit.button("DRIVING SCHOOL", _click(start_tutorial), 38))
-	column.add_child(pair)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override(&"h_separation", 30)
+	grid.add_theme_constant_override(&"v_separation", 14)
+	var entries: Array[Array] = [["QUICK RACE", show_quick], ["PLAY ONLINE", online.open], ["STUNTS", _stunts.open], ["SPLIT SCREEN", _split.open],
+		["GARAGE", _garage.open.bind(false)], ["DRIVING SCHOOL", start_tutorial]]
+	for entry: Array in entries:
+		var pick: Button = UiKit.button(entry[0], click(entry[1]), 40)
+		pick.custom_minimum_size.x = 330
+		grid.add_child(pick)
+	column.add_child(grid)
 	var second: HBoxContainer = UiKit.row(30)
-	second.add_child(UiKit.button("SETTINGS", _click(show_settings), 30))
+	second.add_child(UiKit.button("SETTINGS", click(show_settings), 30))
 	second.add_child(_account_button())
 	column.add_child(second)
+	page.add_child(wallet())
 	page.add_child(column)
 	if not Progress.tutorial_done:
 		column.add_child(UiKit.text("New here? Driving School takes about two minutes.", 26, UiKit.INK))
-	_open(page)
+	open_page(page)
 	first.grab_focus()
 
 
 func _account_button() -> Button:
 	if account.is_signed_in():
-		return UiKit.button(account.username.to_upper(), _click(show_account), 30)
-	return UiKit.button("LOG IN", _click(func() -> void:
+		return UiKit.button(account.username.to_upper(), click(show_account), 30)
+	return UiKit.button("LOG IN", click(func() -> void:
 		if account.available:
 			account.open_dialog()
 		else:
@@ -175,38 +200,38 @@ func _account_button() -> Button:
 func show_account() -> void:
 	var page: Control = UiKit.page()
 	page.add_child(UiKit.shade())
-	var column: VBoxContainer = _left_page("ACCOUNT")
+	var column: VBoxContainer = left_page("ACCOUNT")
 	if account.is_signed_in():
 		column.add_child(UiKit.title(account.username, 60, UiKit.YELLOW))
 		var states: Dictionary[String, String] = {
 			"saving": "Saving to your account...", "saved": "Progress saved to your account.", "offline": "Offline. Saved on this device; it will sync when you are back online."}
 		column.add_child(UiKit.text(states.get(account.sync_state, "Progress is saved to your account."), 30, UiKit.INK, 700.0))
-		column.add_child(UiKit.button("LOG OUT", _click(account.sign_out), 38))
+		column.add_child(UiKit.button("LOG OUT", click(account.sign_out), 38))
 	else:
 		column.add_child(UiKit.text("Accounts are not switched on for this copy of the game, so progress is saved on this device only.", 30, UiKit.INK, 700.0))
-	var back: Button = UiKit.button("BACK", _click(show_home), 38)
+	var back: Button = UiKit.button("BACK", click(show_home), 38)
 	column.add_child(back)
 	page.add_child(column)
-	_open(page, show_home)
+	open_page(page, show_home)
 	back.grab_focus()
 
 
 func _on_account_changed() -> void:
 	if _loading or _in_race or _screen == null:
 		return
-	_refresh_show_car()
+	refresh_show_car()
 	show_home()
 
 
 func show_settings() -> void:
 	var page: Control = UiKit.page()
 	page.add_child(UiKit.shade())
-	var column: VBoxContainer = _left_page("SETTINGS")
+	var column: VBoxContainer = left_page("SETTINGS")
 	column.add_child(UiKit.text("GRAPHICS", 26, UiKit.ORANGE))
 	var row: HBoxContainer = UiKit.row(26)
 	var group: ButtonGroup = ButtonGroup.new()
 	for level: String in ["auto", "low", "medium", "high"]:
-		row.add_child(UiKit.choice(level.to_upper(), group, GameSettings.quality == level, _click(func() -> void:
+		row.add_child(UiKit.choice(level.to_upper(), group, GameSettings.quality == level, click(func() -> void:
 			GameSettings.quality = level
 			GameSettings.auto_level = -1
 			GameSettings.save()
@@ -217,17 +242,17 @@ func show_settings() -> void:
 	var sound: HBoxContainer = UiKit.row(26)
 	var sound_group: ButtonGroup = ButtonGroup.new()
 	for on: bool in [true, false]:
-		sound.add_child(UiKit.choice("ON" if on else "OFF", sound_group, AudioServer.is_bus_mute(0) != on, _click(func() -> void: AudioServer.set_bus_mute(0, not on))))
+		sound.add_child(UiKit.choice("ON" if on else "OFF", sound_group, AudioServer.is_bus_mute(0) != on, click(func() -> void: AudioServer.set_bus_mute(0, not on))))
 	column.add_child(sound)
 	column.add_child(UiKit.text("CONTROLS", 26, UiKit.ORANGE))
-	column.add_child(UiKit.text("W A S D or arrows drive. SPACE drifts. SHIFT boosts. R resets. ESC pauses. Gamepads and touch screens work too.", 26, UiKit.INK, 760.0))
+	column.add_child(UiKit.text("W A S D or arrows drive. SPACE drifts. SHIFT boosts. R resets. ESC pauses. In the air, S pulls the nose up, A and D spin, Q and E roll. Gamepads and touch screens work too.", 26, UiKit.INK, 760.0))
 	var buttons: HBoxContainer = UiKit.row(30)
-	var back: Button = UiKit.button("BACK", _click(show_home), 38)
+	var back: Button = UiKit.button("BACK", click(show_home), 38)
 	buttons.add_child(back)
-	buttons.add_child(UiKit.button("FULL SCREEN", _click(_toggle_fullscreen), 38))
+	buttons.add_child(UiKit.button("FULL SCREEN", click(_toggle_fullscreen), 38))
 	column.add_child(buttons)
 	page.add_child(column)
-	_open(page, show_home)
+	open_page(page, show_home)
 	back.grab_focus()
 
 
@@ -236,48 +261,8 @@ func _toggle_fullscreen() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if is_full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
-func show_garage() -> void:
-	_ensure_showcase()
-	var page: Control = UiKit.page()
-	page.add_child(UiKit.shade())
-	var column: VBoxContainer = _left_page("GARAGE")
-	column.add_child(UiKit.text("BODY", 26, UiKit.ORANGE))
-	var bodies: GridContainer = GridContainer.new()
-	bodies.columns = 2
-	bodies.add_theme_constant_override(&"h_separation", 30)
-	bodies.add_theme_constant_override(&"v_separation", 14)
-	var body_group: ButtonGroup = ButtonGroup.new()
-	for body: StringName in CustomModel.all_bodies():
-		var pick: Button = UiKit.choice(BODY_NAMES[body] if BODY_NAMES.has(body) else CustomModel.title(body), body_group, Progress.body == body, _click(func() -> void:
-			Progress.body = body
-			_refresh_show_car()), 40)
-		pick.custom_minimum_size.x = 260
-		bodies.add_child(pick)
-	column.add_child(bodies if bodies.get_child_count() <= 6 else _scroller(bodies, 240.0, 620.0))
-	column.add_child(UiKit.text("PAINT", 26, UiKit.ORANGE))
-	var paints: GridContainer = GridContainer.new()
-	paints.columns = 5
-	paints.add_theme_constant_override(&"h_separation", 26)
-	paints.add_theme_constant_override(&"v_separation", 14)
-	var paint_group: ButtonGroup = ButtonGroup.new()
-	for color: Color in PAINTS:
-		paints.add_child(UiKit.swatch(color, paint_group, Progress.paint.is_equal_approx(color), _click(func() -> void:
-			Progress.paint = color
-			_refresh_show_car())))
-	column.add_child(paints)
-	column.add_child(UiKit.text("Every body drives the same, so pick the one you like.", 26, UiKit.INK))
-	var leave: Callable = func() -> void:
-		Progress.save()
-		show_home()
-	var done: Button = UiKit.button("DONE", _click(leave), 42, true)
-	column.add_child(done)
-	page.add_child(column)
-	_open(page, leave)
-	done.grab_focus()
-
-
 func show_quick() -> void:
-	_ensure_showcase()
+	ensure_showcase()
 	var page: Control = UiKit.page()
 	page.add_child(UiKit.shade(0.92))
 	var info: VBoxContainer = UiKit.column(10)
@@ -296,27 +281,28 @@ func show_quick() -> void:
 		note.text = TRACKS[index]["note"]
 		var best: float = Progress.best_lap(id)
 		record.text = "YOUR BEST LAP  %s" % Hud.format_time(best) if best > 0.0 else "NO LAP SET YET"
-	var column: VBoxContainer = _left_page("QUICK RACE")
+	var column: VBoxContainer = left_page("QUICK RACE")
 	var list: VBoxContainer = UiKit.column(8)
 	var group: ButtonGroup = ButtonGroup.new()
 	for i: int in TRACKS.size():
 		var data: Dictionary = TrackBuilder.load_track("res://data/tracks/%s.json" % TRACKS[i]["id"])
-		list.add_child(UiKit.choice(str(data["name"]).to_upper(), group, i == _quick_track, _click(show_track.bind(i)), 30))
+		list.add_child(UiKit.choice(str(data["name"]).to_upper(), group, i == _quick_track, click(show_track.bind(i)), 30))
 	var padded: MarginContainer = MarginContainer.new()
 	for side: StringName in [&"margin_left", &"margin_right"]:
 		padded.add_theme_constant_override(side, 16)
 	padded.add_child(list)
-	column.add_child(_scroller(padded, 430.0, 620.0))
+	column.add_child(scroller(padded, 430.0, 620.0))
 	column.add_child(UiKit.text("RIVALS", 24, UiKit.ORANGE))
 	var skills: HBoxContainer = UiKit.row(24)
 	var skill_group: ButtonGroup = ButtonGroup.new()
 	for i: int in SKILLS.size():
-		skills.add_child(UiKit.choice(SKILLS[i]["name"], skill_group, i == _quick_skill, _click(func() -> void: _quick_skill = i), 30))
+		skills.add_child(UiKit.choice(SKILLS[i]["name"], skill_group, i == _quick_skill, click(func() -> void: _quick_skill = i), 30))
 	column.add_child(skills)
+	column.add_child(UiKit.text("Tougher rivals drive upgraded cars and pay more.", 22))
 	var buttons: HBoxContainer = UiKit.row(30)
-	var go: Button = UiKit.button("RACE", _click(start_quick), 48, true)
+	var go: Button = UiKit.button("RACE", click(start_quick), 48, true)
 	buttons.add_child(go)
-	buttons.add_child(UiKit.button("BACK", _click(show_home), 38))
+	buttons.add_child(UiKit.button("BACK", click(show_home), 38))
 	column.add_child(buttons)
 	page.add_child(column)
 	var card: PanelContainer = UiKit.panel(info)
@@ -327,7 +313,7 @@ func show_quick() -> void:
 	card.offset_top = -280
 	card.offset_bottom = 280
 	show_track.call(_quick_track)
-	_open(page, show_home)
+	open_page(page, show_home)
 	go.grab_focus()
 
 
@@ -358,7 +344,7 @@ func show_tour() -> void:
 	card.offset_top = -400
 	card.offset_bottom = 400
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_open(page, show_home)
+	open_page(page, show_home)
 	_fill_tour_card(side, map)
 
 
@@ -372,7 +358,7 @@ func _fill_tour_card(side: VBoxContainer, map: WorldMap) -> void:
 		var leader: Dictionary = WorldTour.standings()[0]
 		side.add_child(UiKit.title("TOUR CHAMPION" if leader["is_player"] else "TOUR COMPLETE", 60, UiKit.YELLOW))
 		side.add_child(UiKit.text("You won the World Tour. The next one has quicker rivals." if leader["is_player"] else "%s takes the title. Go again and take it back." % leader["name"], 28, UiKit.INK, 480.0))
-		main = UiKit.button("START TOUR %d" % (int(Progress.tour["number"]) + 1), _click(func() -> void:
+		main = UiKit.button("START TOUR %d" % (int(Progress.tour["number"]) + 1), click(func() -> void:
 			WorldTour.start_next()
 			show_tour()), 46, true)
 	else:
@@ -396,10 +382,10 @@ func _fill_tour_card(side: VBoxContainer, map: WorldMap) -> void:
 				map.refresh()
 				_fill_tour_card(side, map), CONNECT_ONE_SHOT)
 		else:
-			main = UiKit.button("START RACE", _click(func() -> void: start_race(WorldTour.make_setup())), 46, true)
+			main = UiKit.button("START RACE", click(func() -> void: start_race(WorldTour.make_setup())), 46, true)
 	side.add_child(main)
 	side.add_child(_standings_table())
-	side.add_child(UiKit.button("HOME", _click(show_home), 30))
+	side.add_child(UiKit.button("HOME", click(show_home), 30))
 	main.grab_focus()
 
 
@@ -435,6 +421,8 @@ func start_quick() -> void:
 	setup.track_file = "res://data/tracks/%s.json" % TRACKS[_quick_track]["id"]
 	setup.rivals = RaceSetup.load_pack()
 	setup.skill = SKILLS[_quick_skill]["skill"]
+	setup.rival_level = SKILLS[_quick_skill]["level"]
+	setup.pay_scale = SKILLS[_quick_skill]["pay"]
 	setup.title = "QUICK RACE"
 	start_race(setup)
 
@@ -452,18 +440,19 @@ func start_race(setup: RaceSetup) -> void:
 	if _loading:
 		return
 	await load_game(setup)
-	_begin()
+	begin()
 
 
-func _begin() -> void:
-	_close()
+## head_start: seconds since the server started an online race.
+func begin(head_start: float = 0.0) -> void:
+	close_page()
 	get_tree().paused = false
 	_in_race = true
 	_clear_overlays()
 	_touch_controls = TouchControls.new()
 	_touch_controls.pause_pressed.connect(show_pause)
 	_layer.add_child(_touch_controls)
-	game.begin_race()
+	game.begin_race(head_start)
 	_apply_touch()
 	if game.setup.mode == RaceSetup.Mode.TUTORIAL:
 		_coach = TutorialCoach.new()
@@ -484,9 +473,9 @@ func _clear_overlays() -> void:
 
 func _apply_touch() -> void:
 	if game != null:
-		game.hud.touch_layout = touch
+		game.hud.touch_layout = touch and not game.setup.is_split()
 	if _touch_controls != null:
-		_touch_controls.visible = touch and _in_race and _screen == null
+		_touch_controls.visible = touch and _in_race and _screen == null and not game.setup.is_split()
 
 
 ## Replaces the current race with a new one behind a loading screen.
@@ -501,7 +490,7 @@ func load_game(setup: RaceSetup) -> void:
 	back.color = Color(0.08, 0.062, 0.05)
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	page.add_child(back)
-	var column: VBoxContainer = _left_page("", 900.0)
+	var column: VBoxContainer = left_page("", 900.0)
 	column.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	column.offset_left = 110
 	column.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -517,16 +506,19 @@ func load_game(setup: RaceSetup) -> void:
 	var status: Label = UiKit.text("", 28, UiKit.INK)
 	column.add_child(status)
 	page.add_child(column)
-	_open(page)
+	open_page(page)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if game != null:
 		game.queue_free()
 		_show_car = null
 		await game.tree_exited
-	var me: RaceSetup.Driver = setup.drivers[0]
-	me.body = Progress.body
-	me.paint = Progress.paint
+	if not setup.is_split():
+		var me: RaceSetup.Driver = setup.drivers[0]
+		me.body = Progress.body
+		me.paint = Progress.paint
+		if setup.mode != RaceSetup.Mode.ONLINE and setup.mode != RaceSetup.Mode.TUTORIAL:
+			me.levels = Progress.upgrades
 	game = (load(RACE_SCENE) as PackedScene).instantiate() as RaceGame
 	game.setup = setup
 	game.embedded = true
@@ -541,14 +533,52 @@ func load_game(setup: RaceSetup) -> void:
 	_loading = false
 
 
+func is_loading() -> bool:
+	return _loading
+
+
+## Holds the loading screen until everybody in the room is ready.
+func show_waiting(words: String) -> void:
+	var page: Control = UiKit.page()
+	page.add_child(UiKit.shade(0.7))
+	var column: VBoxContainer = left_page("", 900.0)
+	column.add_child(UiKit.title(track_title(game.setup.track_file.get_file().get_basename()), 90))
+	column.add_child(UiKit.text(words, 32, UiKit.YELLOW))
+	page.add_child(column)
+	open_page(page, online.leave)
+
+
 func _on_race_finished(classification: Array[Dictionary]) -> void:
-	if game.racer.best_lap > 0.0:
-		Progress.offer_lap(game.setup.track_file.get_file().get_basename(), game.racer.best_lap)
+	var setup: RaceSetup = game.setup
+	if setup.mode == RaceSetup.Mode.STUNT:
+		_leave_track()
+		_stunts.show_result(game.seats[0].judge, setup.stunt)
+		return
+	var is_record: bool = false
+	# A lap set with better parts than the garage holds would not be the player's own.
+	if game.racer.best_lap > 0.0 and not setup.is_split():
+		is_record = Progress.offer_lap(setup.track_file.get_file().get_basename(), game.racer.best_lap)
 	var qualified: bool = false
-	if game.setup.mode == RaceSetup.Mode.CAREER:
+	if setup.mode == RaceSetup.Mode.CAREER:
 		qualified = WorldTour.record(classification)
+	var best: RacerProgress = game.racer
+	for seat: Seat in game.seats:
+		if seat.racer.place < best.place:
+			best = seat.racer
+	var payout: Array[Dictionary] = Economy.race_payout(best.place, best.finished, setup.mode == RaceSetup.Mode.CAREER, setup.pay_scale, game.seats[0].stunts_landed, is_record)
+	Economy.pay(Economy.total(payout))
 	Progress.save()
-	show_results(classification, qualified)
+	_leave_track()
+	if setup.mode == RaceSetup.Mode.ONLINE:
+		online.show_result(payout)
+	else:
+		show_results(classification, qualified, payout)
+
+
+func _leave_track() -> void:
+	_in_race = false
+	_apply_touch()
+	game.show_huds(false)
 
 
 func _on_tutorial_completed() -> void:
@@ -558,57 +588,102 @@ func _on_tutorial_completed() -> void:
 	_apply_touch()
 	_clear_overlays()
 	game.vehicle.input_provider = game.autopilot()
-	game.hud.visible = false
+	game.show_huds(false)
 	var page: Control = UiKit.page()
 	page.add_child(UiKit.shade())
-	var column: VBoxContainer = _left_page("LICENCE EARNED")
+	var column: VBoxContainer = left_page("LICENCE EARNED")
 	column.add_child(UiKit.text("You can drive, drift, boost, cool and jump. That is the whole job.", 32, UiKit.INK, 700.0))
-	var go: Button = UiKit.button("WORLD TOUR", _click(show_tour), 50, true)
+	var go: Button = UiKit.button("WORLD TOUR", click(show_tour), 50, true)
 	column.add_child(go)
-	column.add_child(UiKit.button("HOME", _click(show_home), 38))
+	column.add_child(UiKit.button("HOME", click(show_home), 38))
 	page.add_child(column)
-	_open(page, show_home)
+	open_page(page, show_home)
 	go.grab_focus()
 
 
 func show_pause() -> void:
 	if not _in_race or _loading:
 		return
-	get_tree().paused = true
-	game.hud.visible = false
+	var is_online: bool = online.is_racing()
+	# Other people keep racing, so an online car just rolls to a stop.
+	get_tree().paused = not is_online
+	if is_online:
+		game.vehicle.input_provider = null
+	game.show_huds(false)
 	if _coach != null:
 		_coach.visible = false
 	var page: Control = UiKit.page()
 	page.add_child(UiKit.shade(0.9))
-	var column: VBoxContainer = _left_page("PAUSED")
+	var column: VBoxContainer = left_page("MENU" if is_online else "PAUSED")
 	var resume: Callable = func() -> void:
-		_close()
+		close_page()
 		get_tree().paused = false
-		game.hud.visible = true
+		game.show_huds(true)
+		if is_online and not game.racer.finished:
+			game.vehicle.input_provider = game.seats[0].input
 		if _coach != null:
 			_coach.visible = true
 		_apply_touch()
-	var first: Button = UiKit.button("RESUME", _click(resume), 50, true)
+	var first: Button = UiKit.button("RESUME", click(resume), 50, true)
 	column.add_child(first)
-	column.add_child(UiKit.button("RESTART", _click(_begin), 42))
-	column.add_child(UiKit.button("FULL SCREEN", _click(_toggle_fullscreen), 34))
-	column.add_child(UiKit.button("QUIT TO MENU", _click(show_tour if game.setup.mode == RaceSetup.Mode.CAREER else show_home), 42))
+	if not is_online:
+		column.add_child(UiKit.button("RESTART", click(begin), 42))
+	column.add_child(UiKit.button("FULL SCREEN", click(_toggle_fullscreen), 34))
+	var exits: Dictionary[RaceSetup.Mode, Callable] = {
+		RaceSetup.Mode.CAREER: show_tour, RaceSetup.Mode.STUNT: _stunts.open, RaceSetup.Mode.SPLIT: _split.open, RaceSetup.Mode.ONLINE: online.leave}
+	var away: Callable = func() -> void:
+		_in_race = false
+		get_tree().paused = false
+		(exits.get(game.setup.mode, show_home) as Callable).call()
+	column.add_child(UiKit.button("LEAVE THE RACE" if is_online else "QUIT TO MENU", click(away), 42))
 	page.add_child(column)
-	_open(page, resume)
+	open_page(page, resume)
 	_apply_touch()
 	first.grab_focus()
 
 
-func show_results(classification: Array[Dictionary], qualified: bool) -> void:
-	_in_race = false
-	_apply_touch()
-	game.hud.visible = false
+func show_results(classification: Array[Dictionary], qualified: bool, payout: Array[Dictionary] = []) -> void:
+	_leave_track()
 	var is_career: bool = game.setup.mode == RaceSetup.Mode.CAREER
+	var is_split: bool = game.setup.is_split()
 	var place: int = game.racer.place
 	var page: Control = UiKit.page()
 	page.add_child(UiKit.shade(0.92))
-	var column: VBoxContainer = _left_page("", 860.0)
-	column.add_child(UiKit.title("%s PLACE" % Hud.ordinal(place), 110, UiKit.YELLOW if place == 1 else UiKit.INK))
+	var column: VBoxContainer = left_page("", 860.0)
+	if is_split:
+		var winner: RacerProgress = game.seats[0].racer if game.seats[0].racer.place < game.seats[1].racer.place else game.seats[1].racer
+		column.add_child(UiKit.title("%s WINS" % winner.display_name, 110, UiKit.YELLOW))
+	else:
+		column.add_child(UiKit.title("%s PLACE" % Hud.ordinal(place), 110, UiKit.YELLOW if place == 1 else UiKit.INK))
+	column.add_child(results_table(classification, qualified))
+	column.add_child(payout_line(payout))
+	var buttons: HBoxContainer = UiKit.row(30)
+	var first: Button
+	if is_career:
+		if qualified:
+			column.add_child(UiKit.text("Tour complete." if WorldTour.is_done() else "Through to the next event.", 32, UiKit.GREEN))
+			first = UiKit.button("CONTINUE", click(show_tour), 48, true)
+			buttons.add_child(first)
+		else:
+			column.add_child(UiKit.text("You need a top %d to fly on. Have another go." % WorldTour.qualify_place(), 32, UiKit.INK))
+			first = UiKit.button("RACE AGAIN", click(begin), 48, true)
+			buttons.add_child(first)
+			buttons.add_child(UiKit.button("WORLD TOUR", click(show_tour), 38))
+	else:
+		first = UiKit.button("RACE AGAIN", click(begin), 48, true)
+		buttons.add_child(first)
+		buttons.add_child(UiKit.button("CHANGE" if is_split else "OTHER TRACK", click(_split.open if is_split else show_quick), 38))
+		buttons.add_child(UiKit.button("HOME", click(show_home), 38))
+	column.add_child(buttons)
+	page.add_child(column)
+	page.add_child(wallet())
+	open_page(page, show_tour if is_career else show_home)
+	first.grab_focus()
+
+
+func results_table(classification: Array[Dictionary], qualified: bool) -> Control:
+	var is_career: bool = game.setup.mode == RaceSetup.Mode.CAREER
+	var by_score: bool = game.setup.is_stunt()
 	var table: GridContainer = GridContainer.new()
 	table.columns = 5 if is_career else 4
 	table.add_theme_constant_override(&"h_separation", 34)
@@ -619,50 +694,68 @@ func show_results(classification: Array[Dictionary], qualified: bool) -> void:
 		var who: Label = UiKit.text(row["name"], 34, color)
 		who.custom_minimum_size.x = 260
 		table.add_child(who)
-		table.add_child(UiKit.text(Hud.format_time(row["time"]), 34, color))
+		var result: String = "%d PTS" % row["score"] if by_score else Hud.format_time(row["time"])
+		if online.is_waiting() and not row["finished"]:
+			result = "STILL RACING"
+		table.add_child(UiKit.text(result, 34, color))
 		table.add_child(UiKit.text("LAP %s" % Hud.format_time(row["best_lap"]) if row["best_lap"] > 0.0 else "", 28))
 		if is_career:
 			table.add_child(UiKit.text("+%d" % WorldTour.points_for(row["place"]) if qualified else "", 34, UiKit.ORANGE))
-	column.add_child(table)
-	var buttons: HBoxContainer = UiKit.row(30)
-	var first: Button
-	if is_career:
-		if qualified:
-			column.add_child(UiKit.text("Tour complete." if WorldTour.is_done() else "Through to the next event.", 32, UiKit.GREEN))
-			first = UiKit.button("CONTINUE", _click(show_tour), 48, true)
-			buttons.add_child(first)
-		else:
-			column.add_child(UiKit.text("You need a top %d to fly on. Have another go." % WorldTour.qualify_place(), 32, UiKit.INK))
-			first = UiKit.button("RACE AGAIN", _click(_begin), 48, true)
-			buttons.add_child(first)
-			buttons.add_child(UiKit.button("WORLD TOUR", _click(show_tour), 38))
-	else:
-		first = UiKit.button("RACE AGAIN", _click(_begin), 48, true)
-		buttons.add_child(first)
-		buttons.add_child(UiKit.button("OTHER TRACK", _click(show_quick), 38))
-		buttons.add_child(UiKit.button("HOME", _click(show_home), 38))
-	column.add_child(buttons)
-	page.add_child(column)
-	_open(page, show_tour if is_career else show_home)
-	first.grab_focus()
+	return table
+
+
+## "+1,500 CR" and what it was for.
+func payout_line(payout: Array[Dictionary]) -> Control:
+	var line: HBoxContainer = UiKit.row(24)
+	var total: int = Economy.total(payout)
+	if total <= 0:
+		return line
+	play_cash()
+	line.add_child(UiKit.title("+%s" % Economy.format(total), 46, UiKit.YELLOW))
+	var parts: PackedStringArray = PackedStringArray()
+	for row: Dictionary in payout:
+		parts.append("%s %d" % [row["label"], row["amount"]])
+	var detail: Label = UiKit.text("   ".join(parts), 24)
+	detail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(detail)
+	return line
+
+
+## Money in the top right corner.
+func wallet() -> Control:
+	var label: Label = UiKit.title(Economy.format(Progress.credits), 44, UiKit.YELLOW)
+	var box: PanelContainer = UiKit.panel(label, UiKit.PLATE, 14.0)
+	box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	box.offset_right = -56
+	box.offset_top = 40
+	return box
+
+
+func play_cash() -> void:
+	_cash.play()
+
+
+static func track_title(id: String) -> String:
+	return str(TrackBuilder.load_track("res://data/tracks/%s.json" % id)["name"]).to_upper()
 
 
 # --- Showcase -------------------------------------------------------------------------------------
 
 ## Puts the world back on screen with the player's car parked in front of the camera.
-func _ensure_showcase() -> void:
+func ensure_showcase() -> void:
 	_set_world_visible(true)
 	_clear_overlays()
 	if game.camera.showcase and _show_car != null:
 		if _show_car.config.body != Progress.body or not _show_car.config.paint_color.is_equal_approx(Progress.paint):
-			_refresh_show_car()
+			refresh_show_car()
 		return
 	game.place_grid()
 	game.showcase()
-	_refresh_show_car()
+	refresh_show_car()
 
 
-func _refresh_show_car() -> void:
+func refresh_show_car() -> void:
 	if game == null:
 		return
 	if _show_car != null:

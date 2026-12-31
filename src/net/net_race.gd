@@ -19,6 +19,8 @@ var is_connected: bool = true
 var _game: RaceGame
 var _cars: Dictionary[int, RacerProgress] = {}
 var _wait: float = 0.0
+## Players who left while this machine was still loading.
+var _gone: Array[int] = []
 
 
 func _ready() -> void:
@@ -40,6 +42,8 @@ func attach(game: RaceGame, cars: Dictionary[int, RacerProgress]) -> void:
 		if _cars[id].is_remote:
 			_cars[id].vehicle.puppet = NetPuppet.new()
 	_game.race.race_finished.connect(_on_finished)
+	for id: int in _gone:
+		_drop(id)
 
 
 func _physics_process(delta: float) -> void:
@@ -87,6 +91,9 @@ func _on_message(data: Dictionary) -> void:
 
 
 func _drop(id: int) -> void:
+	if _game == null:
+		_gone.append(id)
+		return
 	if not _cars.has(id) or not _cars[id].is_remote:
 		return
 	# Somebody who already finished keeps their result.

@@ -170,6 +170,7 @@ func _add_seat(driver: RaceSetup.Driver, index: int) -> void:
 	add_child(car)
 	_prepare(car)
 	seat.vehicle = car
+	car.stunt_completed.connect(func(_flips: Vector3i, _text: String) -> void: seat.stunts_landed += 1)
 	seat.racer = race.add_racer(car)
 	seat.racer.color = driver.paint
 	seat.racer.display_name = driver.name
@@ -452,6 +453,7 @@ func begin_race(head_start: float = 0.0) -> void:
 	show_huds(true)
 	for seat: Seat in seats:
 		seat.hud.clear_messages()
+		seat.stunts_landed = 0
 		seat.vehicle.input_provider = seat.input
 	evolution.reset()
 	place_grid()

@@ -12,3 +12,5 @@ var audio: VehicleAudio
 var vfx: VehicleVfx
 var autopilot: RivalInput
 var judge: StuntJudge
+## Clean stunts this race; they pay a little.
+var stunts_landed: int = 0

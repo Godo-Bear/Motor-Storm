@@ -29,8 +29,8 @@ var _refusal: String = ""
 ## Where rooms live: the site this page came from, or OVERIDE_SERVER for desktop builds and tests.
 static func server_url() -> String:
 	if OS.has_feature("web"):
-		var origin: String = str(JavaScriptBridge.eval("location.origin", true))
-		return origin.replace("http", "ws") if origin.begins_with("http") else ""
+		var page: JavaScriptObject = JavaScriptBridge.get_interface("overideOnline")
+		return str(page.server()) if page != null else ""
 	return OS.get_environment("OVERIDE_SERVER")
 
 
@@ -104,7 +104,8 @@ func _process(delta: float) -> void:
 		_lose(_refusal if _refusal != "" else ("Connection lost." if _was_open else "Could not reach the server."))
 		return
 	if state == WebSocketPeer.STATE_OPEN:
-		_heard += delta
+		# Loading a track can hold up a whole frame for seconds; that is not silence on the line.
+		_heard += minf(delta, 1.0)
 		_ping_wait -= delta
 		if _ping_wait <= 0.0:
 			_ping_wait = PING_INTERVAL

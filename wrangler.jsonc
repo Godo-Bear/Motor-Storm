@@ -1,11 +1,18 @@
 {
-  // Static hosting plus accounts on Cloudflare Workers. `dist/` is committed, so no build command
-  // is needed, and the account storage is created by the first deploy.
+  // Static hosting plus accounts and online rooms on Cloudflare Workers. `dist/` is committed, so no
+  // build command is needed, and the storage for each is created by the first deploy that has it.
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
   "name": "motor-storm",
   "main": "server/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "durable_objects": { "bindings": [{ "name": "ACCOUNTS", "class_name": "Account" }] },
-  "migrations": [{ "tag": "accounts-v1", "new_sqlite_classes": ["Account"] }]
+  "durable_objects": { "bindings": [
+    { "name": "ACCOUNTS", "class_name": "Account" },
+    { "name": "ROOMS", "class_name": "Room" },
+    { "name": "MATCH", "class_name": "Matchmaker" }
+  ] },
+  "migrations": [
+    { "tag": "accounts-v1", "new_sqlite_classes": ["Account"] },
+    { "tag": "rooms-v1", "new_sqlite_classes": ["Room", "Matchmaker"] }
+  ]
 }

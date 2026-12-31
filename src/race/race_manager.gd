@@ -108,11 +108,11 @@ func _update_racer(racer: RacerProgress, delta: float) -> void:
 	if racer.skip_segment:
 		racer.skip_segment = false
 		return
-	if state != State.RACING or racer.finished or racer.is_remote:
+	if state != State.RACING or racer.finished:
 		return
 	racer.lap_time += delta
 	racer.total_time += delta
-	if by_score:
+	if by_score or racer.is_remote:
 		return
 	if crosses_gate(gates[racer.next_gate], from, position):
 		_pass_gate(racer)
@@ -163,8 +163,10 @@ func report_remote(racer: RacerProgress, gates_passed: int, points: int) -> void
 		return
 	racer.gates_passed = gates_passed
 	racer.next_gate = (1 + gates_passed) % gates.size()
-	racer.lap = mini(1 + gates_passed / gates.size(), lap_count)
-	racer.total_time = elapsed
+	var lap: int = mini(1 + gates_passed / gates.size(), lap_count)
+	if lap > racer.lap:
+		racer.lap = lap
+		racer.lap_time = 0.0
 
 
 func finish_remote(racer: RacerProgress, time: float, best_lap: float, points: int) -> void:
