@@ -12,6 +12,8 @@ extends Resource
 @export var max_roll_accel: float = 18.0
 @export var angular_damping: float = 1.5
 ## Gentle self-righting toward level when no air input is held. It never matches slopes for you.
+## Spin damping while catching itself; angular_damping applies further from upright.
+@export var auto_level_damping: float = 5.0
 @export var auto_level_strength: float = 2.2
 @export var auto_level_max_angle_deg: float = 50.0
 ## Rotation short of a full 360 that still counts as a completed flip on landing.

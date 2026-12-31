@@ -118,7 +118,8 @@ max_pitch_accel = 26.0
 max_yaw_accel = 9.0
 max_roll_accel = 26.0
 angular_damping = 1.5
-auto_level_strength = 2.2
+auto_level_strength = 5.0
+auto_level_damping = 5.0
 auto_level_max_angle_deg = 50.0
 stunt_tolerance_deg = 50.0
 

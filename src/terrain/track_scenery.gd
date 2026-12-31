@@ -45,9 +45,25 @@ func _reserve_lines() -> void:
 		for point: Array in detour["points"]:
 			line.append(Vector2(point[0], point[1]))
 		_reserved.append(line)
+	if _track.data.get("clear_run_ups", false):
+		for stamp: Dictionary in _track.data["stamps"]:
+			if stamp["type"] == "kicker":
+				_reserve_run_up(stamp)
 	for gate: Dictionary in _track.data["gates"]:
 		var right: Vector3 = TrackBuilder.heading_vector(gate["heading_deg"]).cross(Vector3.UP) * 18.0
 		_reserved.append(PackedVector2Array([Vector2(gate["x"] - right.x, gate["z"] - right.z), Vector2(gate["x"] + right.x, gate["z"] + right.z)]))
+
+
+## Stunt parks: nothing grows where cars gather speed or come down.
+func _reserve_run_up(stamp: Dictionary) -> void:
+	const REACH: float = 80.0
+	var forward: Vector3 = TrackBuilder.heading_vector(stamp["heading_deg"])
+	var side: Vector3 = forward.cross(Vector3.UP) * float(stamp["width"]) * 0.33
+	var center: Vector3 = Vector3(stamp["x"], 0, stamp["z"])
+	for lane: Vector3 in [center - side, center + side]:
+		var from: Vector3 = lane - forward * (float(stamp["length"]) * 0.5 + REACH)
+		var to: Vector3 = lane + forward * (float(stamp["length"]) * 0.5 + REACH)
+		_reserved.append(PackedVector2Array([Vector2(from.x, from.z), Vector2(to.x, to.z)]))
 
 
 ## Lights the beam over the next gate so the open terrain still reads as a race.

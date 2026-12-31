@@ -443,9 +443,10 @@ func _handle_landing() -> void:
 	last_landing = report
 	airborne_changed.emit(false)
 	var landing: LandingConfig = config.landing
+	if report.grade == LandingReport.Grade.CLEAN or report.grade == LandingReport.Grade.SKETCHY:
+		report.flips = stunts.completed()
 	match report.grade:
 		LandingReport.Grade.CLEAN:
-			report.flips = stunts.completed()
 			if report.air_time >= landing.clean_min_air_time:
 				var forward: Vector3 = -global_transform.basis.z
 				linear_velocity += (forward - normal * forward.dot(normal)).normalized() * landing.clean_speed_bonus
