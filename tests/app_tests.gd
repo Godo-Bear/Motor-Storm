@@ -210,6 +210,65 @@ func ticks(count: int) -> void:
 		await physics_frame
 
 
+## Follows a path in small steps, as if it had been driven.
+func _follow(race: RaceManager, path: PackedVector3Array) -> void:
+	for i: int in path.size() - 1:
+		var steps: int = maxi(ceili(path[i].distance_to(path[i + 1])), 1)
+		for k: int in steps:
+			race.check_gates(race.racers[0], path[i].lerp(path[i + 1], float(k) / steps), path[i].lerp(path[i + 1], float(k + 1) / steps))
+
+
+## Shortcuts finish the lap with a time; turning circles at the finish line does not.
+func _check_laps(id: String, race: RaceManager, route: TrackRoute) -> void:
+	var racer: RacerProgress = race.racers[0]
+	var count: int = race.gates.size()
+	var seen: Array[int] = []
+	var times: Array[float] = []
+	race.gate_passed.connect(func(_who: RacerProgress, index: int) -> void: seen.append(index))
+	race.lap_completed.connect(func(_who: RacerProgress, time: float, _best: bool) -> void: times.append(time))
+	var finish: Vector3 = race.gates[0]["center"]
+	var forward: Vector3 = race.gates[0]["forward"]
+	var before: Vector3 = finish - forward * 12.0
+	var after: Vector3 = finish + forward * 12.0
+
+	racer.reset()
+	var whole: PackedVector3Array = [before]
+	var start: int = route.index_at(route.closest_distance(finish)) + 4
+	for i: int in route.points.size():
+		whole.append(route.points[(start + i) % route.points.size()])
+	whole.append(after)
+	_follow(race, whole)
+	var order: Array[int] = []
+	order.assign(range(1, count))
+	order.append(0)
+	check(seen == order and racer.lap == 2 and racer.gates_passed == count, "%s: the road passes every gate once: %s" % [id, seen])
+
+	racer.reset()
+	racer.lap_time = 33.0
+	times.clear()
+	var beside: Vector3 = (race.gates[0]["right"] as Vector3) * (float(race.gates[0]["half_width"]) + 10.0)
+	var circles: PackedVector3Array = []
+	for i: int in 5:
+		circles.append_array([before, after, after + beside, before + beside])
+	_follow(race, circles)
+	circles.reverse()
+	_follow(race, circles)
+	check(times.is_empty() and racer.lap == 1, "%s: circling the finish line gets nowhere" % id)
+	racer.gates_driven.assign([count - 1])
+	racer.next_gate = 0
+	_follow(race, [before, after])
+	check(times.is_empty() and racer.next_gate == 1, "%s: neither does one checkpoint, and the arrow goes back to a missed one" % id)
+
+	racer.reset()
+	racer.lap_time = 33.0
+	var cut: PackedVector3Array = [after]
+	for index: int in [1, count - 1]:
+		cut.append_array([race.gates[index]["center"] - race.gates[index]["forward"], race.gates[index]["center"] + race.gates[index]["forward"]])
+	cut.append_array([before, after])
+	_follow(race, cut)
+	check(times == ([33.0] as Array[float]) and racer.gates_passed == count, "%s: a shortcut finishes with a time: %s, %d gates" % [id, times, racer.gates_passed])
+
+
 func test_every_track_builds_with_a_drivable_road() -> void:
 	for entry: Dictionary in App.TRACKS:
 		var setup: RaceSetup = RaceSetup.new()
@@ -227,6 +286,7 @@ func test_every_track_builds_with_a_drivable_road() -> void:
 			var center: Vector3 = gate["center"]
 			var on_road: Vector3 = route.position_at(route.closest_distance(center))
 			check(Vector2(on_road.x - center.x, on_road.z - center.z).length() < (gate["half_width"] as float), "%s: %s spans the road" % [entry["id"], gate["name"]])
+		_check_laps(entry["id"], game.race, route)
 		game.free()
 		await process_frame
 

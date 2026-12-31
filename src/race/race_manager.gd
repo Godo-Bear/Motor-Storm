@@ -1,16 +1,22 @@
 class_name RaceManager
 extends Node
-## Lap logic built on wide, ordered gates. Any path between gates is legal. Wrecks count too, so
+## Lap logic built on wide, ordered gates. Any path is legal: reaching a later gate, or the finish
+## line, also counts the gates a shortcut missed. The line only counts for someone who really drove
+## through enough gates since the last time, so circling around it gets nowhere. Wrecks count too, so
 ## exploding across the finish line works.
 
 signal countdown_changed(seconds_left: int)
 signal race_started
 signal gate_passed(racer: RacerProgress, gate_index: int)
+## Crossed the finish line after cutting too much of the lap; the lap goes on.
+signal lap_refused(racer: RacerProgress, gates_missing: int)
 signal lap_completed(racer: RacerProgress, time: float, is_best: bool)
 signal race_finished(racer: RacerProgress, wrecked: bool)
 signal out_of_bounds_changed(racer: RacerProgress, seconds_left: float)
 
 const RANK_INTERVAL: int = 12
+## Share of the checkpoints a lap must really go through.
+const GATES_NEEDED: float = 0.5
 
 enum State { IDLE, COUNTDOWN, RACING }
 
@@ -41,7 +47,8 @@ func setup(track: TrackBuilder) -> void:
 		var forward: Vector3 = TrackBuilder.heading_vector(row["heading_deg"])
 		gates.append({
 			"name": row["name"], "center": Vector3(row["x"], 0, row["z"]),
-			"forward": forward, "right": forward.cross(Vector3.UP), "half_width": row["half_width"]})
+			"forward": forward, "right": forward.cross(Vector3.UP), "half_width": row["half_width"],
+			"both_ways": not gates.is_empty()})
 		_gate_along.append(track.route.closest_distance(Vector3(row["x"], 0, row["z"])))
 	_route = track.route
 
@@ -114,28 +121,65 @@ func _update_racer(racer: RacerProgress, delta: float) -> void:
 	racer.total_time += delta
 	if by_score or racer.is_remote:
 		return
-	if crosses_gate(gates[racer.next_gate], from, position):
-		_pass_gate(racer)
+	check_gates(racer, from, position)
 
 
+## Counts whatever gate lies between two points of a drive. Checkpoints may come in any order; the
+## furthest one reached decides the position in the race.
+func check_gates(racer: RacerProgress, from: Vector3, to: Vector3) -> void:
+	for index: int in gates.size():
+		if racer.gates_driven.has(index) or not crosses_gate(gates[index], from, to):
+			continue
+		if index == 0:
+			_reach_finish(racer)
+			return
+		racer.gates_driven.append(index)
+		# Behind the furthest one: it helps the lap count, but nobody gains a place by it.
+		if racer.next_gate > 0 and index >= racer.next_gate:
+			_pass_gate(racer, index)
+		return
+
+
+func _reach_finish(racer: RacerProgress) -> void:
+	var missing: int = gates_needed() - racer.gates_driven.size()
+	if missing <= 0:
+		_pass_gate(racer, 0)
+	elif not racer.gates_driven.is_empty():
+		# Back to the first checkpoint that was left out.
+		racer.next_gate = 1
+		while racer.gates_driven.has(racer.next_gate):
+			racer.next_gate += 1
+		racer.gates_passed = (racer.lap - 1) * gates.size() + racer.next_gate - 1
+		lap_refused.emit(racer, missing)
+
+
+## Checkpoints a lap needs, not counting the finish line.
+func gates_needed() -> int:
+	return ceili((gates.size() - 1) * GATES_NEEDED)
+
+
+## Checkpoints work from both sides, since a shortcut may come at them backwards. The finish does not.
 static func crosses_gate(gate: Dictionary, from: Vector3, to: Vector3) -> bool:
 	var center: Vector3 = gate["center"]
 	var forward: Vector3 = gate["forward"]
 	var before: float = (from - center).dot(forward)
 	var after: float = (to - center).dot(forward)
-	if before >= 0.0 or after < 0.0:
+	if gate["both_ways"] and before > 0.0 and after <= 0.0:
+		pass
+	elif before >= 0.0 or after < 0.0:
 		return false
 	var crossing: Vector3 = from.lerp(to, before / (before - after))
 	return absf((crossing - center).dot(gate["right"] as Vector3)) <= (gate["half_width"] as float)
 
 
-func _pass_gate(racer: RacerProgress) -> void:
-	var index: int = racer.next_gate
+func _pass_gate(racer: RacerProgress, index: int) -> void:
 	racer.next_gate = (index + 1) % gates.size()
-	racer.gates_passed += 1
+	# Gates that a shortcut missed count too, so everybody has the same number after a lap.
+	racer.gates_passed = (racer.lap - 1) * gates.size() + (index if index > 0 else gates.size())
 	gate_passed.emit(racer, index)
 	if index != 0:
 		return
+	racer.gates_driven.clear()
 	racer.last_lap = racer.lap_time
 	var is_best: bool = racer.best_lap <= 0.0 or racer.lap_time < racer.best_lap
 	if is_best:

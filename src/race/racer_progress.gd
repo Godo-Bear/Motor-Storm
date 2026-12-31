@@ -21,7 +21,10 @@ var is_remote: bool = false
 var order: int = 0
 ## Stunt points.
 var score: int = 0
+## Counts gates a shortcut missed as well.
 var gates_passed: int = 0
+## Checkpoints really driven through this lap.
+var gates_driven: Array[int] = []
 ## 1 = leading. Kept fresh by RaceManager.
 var place: int = 1
 ## Distance along the route, for ranking and direction hints.
@@ -48,5 +51,6 @@ func reset() -> void:
 	finished = false
 	score = 0
 	gates_passed = 0
+	gates_driven.clear()
 	out_of_bounds_time = 0.0
 	skip_segment = true

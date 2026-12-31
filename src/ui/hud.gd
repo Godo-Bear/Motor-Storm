@@ -91,6 +91,9 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 	race.gate_passed.connect(func(who: RacerProgress, index: int) -> void:
 		if who == racer and index != 0:
 			announce("CHECKPOINT", race.gates[index]["name"], INK, 1.1))
+	race.lap_refused.connect(func(who: RacerProgress, missing: int) -> void:
+		if who == racer:
+			announce("LAP TOO SHORT", "GO THROUGH %d MORE CHECKPOINT%s" % [missing, "" if missing == 1 else "S"], RED, 2.6))
 	race.out_of_bounds_changed.connect(func(who: RacerProgress, seconds: float) -> void:
 		if who == racer:
 			_bounds_left = seconds)

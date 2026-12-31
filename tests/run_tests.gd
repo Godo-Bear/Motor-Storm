@@ -351,6 +351,7 @@ func test_exploding_across_the_line_finishes_the_race() -> void:
 	game.race.start(false)
 	game.racer.lap = game.race.lap_count
 	game.racer.next_gate = 0
+	game.racer.gates_driven.assign(range(1, game.race.gates.size()))
 	var results: Array[bool] = []
 	game.race.race_finished.connect(func(_racer: RacerProgress, wrecked: bool) -> void: results.append(wrecked), CONNECT_ONE_SHOT)
 	hold(1.0)
