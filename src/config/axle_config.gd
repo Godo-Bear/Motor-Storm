@@ -21,6 +21,8 @@ extends Resource
 @export var bump_stop_rate: float = 900000.0
 @export var anti_roll_rate: float = 9000.0
 @export var max_load: float = 60000.0
+## The same on top of another vehicle, whose bodywork gives way.
+@export var max_load_on_vehicles: float = 10000.0
 
 @export_group("Roles")
 @export var max_steer_deg: float = 0.0

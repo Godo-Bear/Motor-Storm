@@ -27,7 +27,7 @@ static func files() -> Dictionary[StringName, String]:
 
 ## Built-in bodies first, then uploaded ones.
 static func all_bodies() -> Array[StringName]:
-	var bodies: Array[StringName] = FallbackVehicleMesh.BODIES.duplicate()
+	var bodies: Array[StringName] = VehicleClasses.ids().duplicate()
 	for body: StringName in files():
 		if not bodies.has(body):
 			bodies.append(body)

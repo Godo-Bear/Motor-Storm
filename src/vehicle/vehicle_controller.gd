@@ -11,6 +11,8 @@ signal heat_warning_changed(active: bool)
 signal exploded(origin: Vector3)
 signal blasted(closeness: float)
 signal crashed(cause: String)
+## This vehicle drove over another one.
+signal flattened(other: VehicleController)
 signal respawned
 signal impacted(point: Vector3, normal: Vector3, strength: float)
 signal damage_stage_changed(stage: int)
@@ -62,6 +64,8 @@ var air: AirControl
 var stunts: StuntTracker
 var heat_system: HeatBoostSystem
 var damage_system: DamageSystem
+## Two-wheelers only.
+var balance: BalanceSystem
 var assets: VehicleAssetAdapter
 
 var current_surface: SurfaceType
@@ -92,6 +96,16 @@ var _pending_transform: Transform3D
 var _has_pending_transform: bool = false
 var _pending_speed: float = 0.0
 var _spawn: Transform3D
+## What other vehicles standing on this one press down with, added to the next step.
+var _carried_push: Vector3 = Vector3.ZERO
+var _carried_twist: Vector3 = Vector3.ZERO
+## Lighter vehicles touched since the last step, and how fast this one was closing in on them.
+var _pressed: Dictionary[VehicleController, float] = {}
+var _crusher: VehicleController
+var _crush_age: float = INF
+## Speed before the heavy one hit.
+var _velocity_before_hit: Vector3 = Vector3.ZERO
+var _gravity: float = 9.8
 
 
 func _ready() -> void:
@@ -105,9 +119,10 @@ func _ready() -> void:
 	can_sleep = false
 	continuous_cd = true
 	contact_monitor = true
-	max_contacts_reported = 6
+	max_contacts_reported = 8
 	collision_layer = 0b010
-	collision_mask = 0b111
+	# Flying car parts are for show: one wedged under a truck would stop it dead.
+	collision_mask = 0b011
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	physics_material_override = PhysicsMaterial.new()
@@ -130,6 +145,9 @@ func _ready() -> void:
 	stunts = StuntTracker.new(config)
 	heat_system = HeatBoostSystem.new(config)
 	damage_system = DamageSystem.new(config)
+	if config.balance != null:
+		balance = BalanceSystem.new(config.balance)
+	_gravity = (ProjectSettings.get_setting("physics/3d/default_gravity") as float) * gravity_scale
 	_spawn = global_transform
 
 
@@ -258,8 +276,12 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_process_collisions(delta)
-	_force_sum = Vector3.ZERO
-	_torque_sum = Vector3.ZERO
+	_crush_age += delta
+	_force_sum = _carried_push / delta
+	_torque_sum = _carried_twist / delta
+	_carried_push = Vector3.ZERO
+	_carried_twist = Vector3.ZERO
+	_press_down(delta)
 	if is_wrecked():
 		_step_wreck(delta)
 	else:
@@ -267,6 +289,7 @@ func _physics_process(delta: float) -> void:
 	constant_force = _force_sum
 	constant_torque = _torque_sum
 	_previous_velocity = linear_velocity
+	_show_lean(delta)
 	if shows_wheels:
 		assets.update_wheels(suspension.wheels)
 
@@ -277,6 +300,8 @@ func _step_puppet(delta: float) -> void:
 	constant_torque = Vector3.ZERO
 	_center = to_global(center_of_mass)
 	phase_time += delta
+	_crush_age += delta
+	_press_down(delta)
 	puppet.step(self, delta)
 
 
@@ -295,11 +320,21 @@ func show_running(steer_angle: float, rpm: float, heat: float, boosting: bool, d
 		wheel.steer_angle = steer_angle if wheel.axle_index == 0 else 0.0
 		wheel.angular_velocity = pace / wheel.axle.wheel_radius
 		wheel.spin_angle = wrapf(wheel.spin_angle + wheel.angular_velocity * delta, 0.0, TAU)
+	_show_lean(delta)
 	assets.update_wheels(suspension.wheels)
+
+
+func _show_lean(delta: float) -> void:
+	if balance != null:
+		balance.update_lean(self, _gravity, delta)
+		assets.set_lean(balance.lean, ride_height() - parked_sag())
 
 
 func show_wrecked(how: Phase) -> void:
 	_enter_wreck(how)
+	# Its owner only reports the wreck; that something heavy was on top of it shows here too.
+	if _crush_age < 1.0 and is_instance_valid(_crusher):
+		_flatten()
 	_detach_parts(99 if how == Phase.EXPLODED else 2)
 	if how == Phase.EXPLODED:
 		assets.set_scorched(true)
@@ -314,6 +349,7 @@ func show_restored(where: Transform3D, with_signal: bool) -> void:
 	phase_time = 0.0
 	linear_damp = 0.0
 	angular_damp = 0.0
+	_unflatten()
 	assets.set_scorched(false)
 	assets.restore_parts()
 	global_transform = where
@@ -346,6 +382,8 @@ func _step_driving(input: InputFrame, delta: float) -> void:
 	if air.is_airborne:
 		stunts.step(self, delta)
 		air.step(self, input)
+	elif balance != null and grounded:
+		balance.hold(self)
 
 	steering.step(self, suspension.wheels, input, grounded, delta)
 	var grip_scale: float = config.landing.instability_grip if _instability > 0.0 else 1.0
@@ -429,7 +467,7 @@ func _apply_body_forces() -> void:
 	if current_water != null:
 		var drag: Vector3 = linear_velocity * current_water.drag_at(water_depth) * (1.0 + speed * current_water.quadratic_drag)
 		# Water slows light vehicles more than heavy ones: drag scales with size, not mass.
-		push(-drag.limit_length(speed * mass * 4.0), center)
+		push(-(drag * config.water_drag_scale).limit_length(speed * mass * 4.0), center)
 	var thrust: float = heat_system.thrust(maxf(forward_speed(), 0.0))
 	if thrust > 0.0 and not is_wrecked():
 		var scale_factor: float = config.heat.airborne_thrust_scale if air.is_airborne else 1.0
@@ -490,8 +528,7 @@ func _process_collisions(delta: float) -> void:
 	if not chassis_touching:
 		damage_system.step(Vector3.ZERO, Vector3.UP, Vector3.UP, delta)
 		return
-	var gravity: Vector3 = Vector3.DOWN * (ProjectSettings.get_setting("physics/3d/default_gravity") as float) * gravity_scale
-	var expected: Vector3 = _previous_velocity + (_force_sum / mass + gravity) * delta
+	var expected: Vector3 = _previous_velocity + (_force_sum / mass + Vector3.DOWN * _gravity) * delta
 	var change: Vector3 = linear_velocity - expected
 	var stage_before: int = damage_system.stage
 	var strength: float = damage_system.step(change, _contact_normal, global_transform.basis.y, delta)
@@ -504,7 +541,7 @@ func _process_collisions(delta: float) -> void:
 	if damage_system.severity > config.damage.hits_that_detach:
 		_detach_parts(1)
 	if damage_system.is_crash():
-		crash("WRECKED")
+		crash("THROWN OFF" if assets.has_rider() else "WRECKED")
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -513,6 +550,14 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		_contact_point = state.get_contact_collider_position(0)
 		_contact_normal = state.get_contact_local_normal(0)
 		contact_collider = state.get_contact_collider_object(0)
+		for i: int in state.get_contact_count():
+			var other: VehicleController = state.get_contact_collider_object(i) as VehicleController
+			if other != null and can_crush(other):
+				var toward: Vector3 = (other.global_position - global_position).normalized()
+				# Driving into it counts, rubbing along its side does not.
+				var closing: float = (_previous_velocity - other._previous_velocity).dot(toward) * absf(toward.dot(global_transform.basis.z))
+				_pressed[other] = maxf(_pressed.get(other, 0.0), closing)
+				other._velocity_before_hit = other._previous_velocity
 
 
 func _enter_wreck(new_phase: Phase) -> void:
@@ -543,8 +588,72 @@ func take_blast(shove: Vector3, closeness: float) -> void:
 	blasted.emit(closeness)
 	if damage_system.damage >= 1.0:
 		crash("CAUGHT IN THE BLAST", shove.normalized().cross(Vector3.DOWN) * config.damage.crash_tumble_rate)
+	elif damage_system.stage > 0 and assets.has_rider():
+		crash("BLOWN OFF")
 	elif damage_system.stage > 0:
 		_detach_parts(1)
+
+
+# --- Driving over each other ----------------------------------------------------------------------
+
+func can_crush(other: VehicleController) -> bool:
+	return mass >= other.mass * other.config.damage.crush_mass_ratio and not is_wrecked()
+
+
+## A wheel of this vehicle stands on another one: weight goes down, and light ones give way.
+func stand_on(other: VehicleController, impulse: Vector3, point: Vector3) -> void:
+	if other.puppet == null:
+		other._carried_push += impulse
+		other._carried_twist += (point - other.to_global(other.center_of_mass)).cross(impulse)
+	if can_crush(other):
+		_pressed[other] = maxf(_pressed.get(other, 0.0), 0.0)
+
+
+func _press_down(delta: float) -> void:
+	for other: VehicleController in _pressed:
+		if is_instance_valid(other):
+			var limits: DamageConfig = other.config.damage
+			other.take_weight(self, 1.0 if _pressed[other] >= limits.crush_speed else limits.crush_damage_rate * config.crush_power * delta)
+	_pressed.clear()
+
+
+## Something heavy is rolling over this vehicle. amount is the share of a full life it costs.
+func take_weight(by: VehicleController, amount: float) -> void:
+	if not assets.is_flat:
+		_crusher = by
+	_crush_age = 0.0
+	# Whoever simulates a remote car decides what happens to it.
+	if puppet != null or _protection > 0.0:
+		return
+	if is_wrecked():
+		_flatten()
+		return
+	damage_system.add_damage(amount)
+	damage_stage_changed.emit(damage_system.stage)
+	if damage_system.damage >= 1.0:
+		_flatten()
+		crash("FLATTENED")
+
+
+func _flatten() -> void:
+	if assets.is_flat:
+		return
+	assets.set_flat(config.damage.crushed_height)
+	suspension.strength = config.damage.crushed_springs
+	# From here on only the wheels meet the wreck, so it is rolled over instead of shoved along.
+	add_collision_exception_with(_crusher)
+	linear_velocity = _velocity_before_hit.lerp(linear_velocity, config.damage.crush_shove)
+	if _crusher.puppet == null:
+		_crusher.heat_system.dump(_crusher.config.heat.crush_heat_dump)
+	_crusher.flattened.emit(self)
+
+
+func _unflatten() -> void:
+	assets.set_flat(1.0)
+	suspension.strength = 1.0
+	if is_instance_valid(_crusher):
+		remove_collision_exception_with(_crusher)
+		_crusher = null
 
 
 func _radial_blast(heat_config: HeatBoostConfig) -> void:
@@ -604,18 +713,27 @@ func _find_respawn_point() -> Transform3D:
 
 func _is_clear(where: Transform3D) -> bool:
 	var shape: SphereShape3D = SphereShape3D.new()
-	shape.radius = 1.4
+	shape.radius = maxf(1.4, config.half_width + 0.3)
 	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
-	query.transform = where.translated(Vector3.UP * 1.3)
+	query.transform = where.translated(Vector3.UP * (shape.radius - 0.1))
 	query.collision_mask = 0b011
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
+## Height of the vehicle's origin above flat ground with the springs stretched out.
 func ride_height() -> float:
 	var axle: AxleConfig = config.axles[0]
 	return axle.rest_length + axle.wheel_radius - axle.mount.y
+
+
+## How far the springs settle under the parked vehicle.
+func parked_sag() -> float:
+	var stiffness: float = 0.0
+	for wheel: WheelState in suspension.wheels:
+		stiffness += wheel.axle.spring_rate
+	return mass * _gravity / stiffness
 
 
 func _restore(where: Transform3D, speed: float, heat: float) -> void:
@@ -632,6 +750,10 @@ func _restore(where: Transform3D, speed: float, heat: float) -> void:
 	stunts.reset()
 	damage_system.reset()
 	heat_system.reset(heat)
+	_pressed.clear()
+	_carried_push = Vector3.ZERO
+	_carried_twist = Vector3.ZERO
+	_unflatten()
 	assets.set_scorched(false)
 	assets.restore_parts()
 	if _was_boosting:

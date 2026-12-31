@@ -95,10 +95,13 @@ func _player_card(index: int) -> Control:
 		help.text = PlayerInput.scheme_help(next)
 		return PlayerInput.scheme_name(next)))
 	card.add_child(help)
+	var about: Label = UiKit.text(GaragePage.body_note(_bodies[index]), 22, UiKit.DIM, 600.0)
 	card.add_child(_cycler(GaragePage.body_title(_bodies[index]), func() -> String:
 		var bodies: Array[StringName] = CustomModel.all_bodies()
 		_bodies[index] = bodies[(bodies.find(_bodies[index]) + 1) % bodies.size()]
+		about.text = GaragePage.body_note(_bodies[index])
 		return GaragePage.body_title(_bodies[index])))
+	card.add_child(about)
 	var paints: HBoxContainer = UiKit.row(14)
 	var group: ButtonGroup = ButtonGroup.new()
 	for color: Color in App.PAINTS.slice(0, 7):
@@ -123,7 +126,7 @@ func make_setup() -> RaceSetup:
 	else:
 		setup.track_file = "res://data/tracks/%s.json" % _ids()[_track]
 		if _with_rivals:
-			setup.rivals = RaceSetup.load_pack().slice(0, 4)
+			setup.rivals = RaceSetup.load_pack(setup.track_file).slice(0, 4)
 			setup.skill = 0.95
 	setup.mode = RaceSetup.Mode.SPLIT
 	setup.title = "SPLIT SCREEN"

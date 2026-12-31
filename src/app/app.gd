@@ -419,7 +419,7 @@ func _set_world_visible(shown: bool) -> void:
 func start_quick() -> void:
 	var setup: RaceSetup = RaceSetup.new()
 	setup.track_file = "res://data/tracks/%s.json" % TRACKS[_quick_track]["id"]
-	setup.rivals = RaceSetup.load_pack()
+	setup.rivals = RaceSetup.load_pack(setup.track_file)
 	setup.skill = SKILLS[_quick_skill]["skill"]
 	setup.rival_level = SKILLS[_quick_skill]["level"]
 	setup.pay_scale = SKILLS[_quick_skill]["pay"]

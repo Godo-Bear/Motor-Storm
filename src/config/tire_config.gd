@@ -15,6 +15,8 @@ extends Resource
 @export var load_sensitivity: float = 0.12
 ## Below this speed (m/s) slip is measured against this floor so forces fade out at rest.
 @export var low_speed_reference: float = 3.0
+## How much soft ground (mud, sand, snow) and ruts hold the vehicle back.
+@export var soft_ground_drag: float = 1.0
 @export var rolling_resistance: float = 0.012
 ## Height above the contact patch where side force acts. Higher = less body roll, fewer rollovers.
 @export var roll_center_height: float = 0.24

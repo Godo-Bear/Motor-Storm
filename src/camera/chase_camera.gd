@@ -8,6 +8,8 @@ var vehicle: VehicleController
 var sampler: TerrainSurfaceSampler
 ## Slow showcase orbit used behind the title screen.
 var showcase: bool = false
+## Size of the vehicle on show.
+var showcase_scale: float = 1.0
 
 var _heading: Vector3 = Vector3.FORWARD
 var _focus: Vector3
@@ -56,9 +58,9 @@ func _process(delta: float) -> void:
 	_shake = maxf(_shake - config.shake_decay * _shake * real_delta - 0.05 * real_delta, 0.0)
 	var target: Transform3D = vehicle.get_global_transform_interpolated()
 	if showcase:
-		_update_orbit(target, real_delta, 7.6, 2.3, 0.22, 46.0)
+		_update_orbit(target, real_delta, 7.6 * showcase_scale, 2.3 * showcase_scale, 0.22, 46.0)
 	elif vehicle.is_wrecked():
-		_update_orbit(target, real_delta, config.crash_distance, config.crash_height, config.crash_orbit_rate, config.crash_fov)
+		_update_orbit(target, real_delta, config.crash_distance * vehicle.config.camera_scale, config.crash_height * vehicle.config.camera_scale, config.crash_orbit_rate, config.crash_fov)
 	else:
 		_update_chase(target, delta)
 	_apply_shake()
@@ -94,7 +96,8 @@ func _update_chase(target: Transform3D, delta: float) -> void:
 	var focus: Vector3 = target.origin + Vector3.UP * anchor.y * 0.5
 	_focus = focus if _snap else _focus.lerp(focus, Curves.damp(config.position_rate * 2.0, delta))
 	var reach: float = config.distance + config.speed_distance_gain * speed_ratio + config.air_distance_gain * _air_blend
-	var lift: float = config.height + config.air_height_gain * _air_blend
+	reach *= vehicle.config.camera_scale
+	var lift: float = (config.height + config.air_height_gain * _air_blend) * vehicle.config.camera_scale
 	var eye: Vector3 = _clear_position(focus, focus - _heading * reach + Vector3.UP * lift)
 	global_position = eye if _snap else global_position.lerp(eye, Curves.damp(config.position_rate, delta))
 	_lift_above_ground()

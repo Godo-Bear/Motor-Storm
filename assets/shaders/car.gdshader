@@ -10,6 +10,8 @@ uniform vec3 soil : source_color = vec3(0.62, 0.40, 0.26);
 uniform float dirt : hint_range(0.0, 1.0) = 0.3;
 uniform float lamp_energy = 2.4;
 uniform bool is_wheel = false;
+// Bodywork drawn larger than it was designed keeps its livery in proportion.
+uniform float art_scale = 1.0;
 // Livery: 0 bonnet stripes + slash, 1 two-tone waist, 2 fade of bars.
 uniform int livery = 0;
 // Door outline: z start, z end, y bottom, y top. Zero width = none.
@@ -21,7 +23,7 @@ varying vec3 local_pos;
 varying vec3 local_normal;
 
 void vertex() {
-	local_pos = VERTEX;
+	local_pos = VERTEX / art_scale;
 	local_normal = NORMAL;
 }
 

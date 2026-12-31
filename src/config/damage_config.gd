@@ -12,6 +12,16 @@ extends Resource
 ## Normalised damage at which each cosmetic stage begins.
 @export var stage_thresholds: PackedFloat32Array = PackedFloat32Array([0.15, 0.4, 0.7])
 ## Damage from standing right in another car's explosion; less further away. 1 wrecks a fresh car.
+## Being driven over: vehicles this many times heavier can do it, how fast the damage adds up while
+## they are on top, and the approach speed (m/s) that flattens at once.
+@export var crush_mass_ratio: float = 2.0
+@export var crush_damage_rate: float = 1.6
+@export var crush_speed: float = 5.0
+## Height left of a flattened car, and the share of its springs that still works.
+@export var crushed_height: float = 0.36
+@export var crushed_springs: float = 0.3
+## Share of the bump that still pushes a flattened car along.
+@export var crush_shove: float = 0.15
 @export var blast_damage: float = 1.6
 @export var hits_that_detach: float = 7.0
 @export var crash_tumble_rate: float = 3.2

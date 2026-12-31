@@ -1,0 +1,13 @@
+{
+  "about": "Who drives what on each track. Every race mixes light, middle and heavy vehicles; tracks not listed use the body in the rival's own file.",
+  "drivers": ["rosa_vega", "kit_sparrow", "dutch", "mako", "ash_lindqvist"],
+  "tracks": {
+    "milestone1": ["baja", "bike", "truck", "monster", "rally"],
+    "amazon_mudline": ["buggy", "atv", "mudplugger", "bigrig", "baja"],
+    "erg_chebbi": ["truck", "bike", "bigrig", "buggy", "baja"],
+    "kalgoorlie_superpit": ["baja", "bike", "bigrig", "monster", "rally"],
+    "lofoten_climb": ["truck", "bike", "mudplugger", "monster", "rally"],
+    "niseko_whiteout": ["buggy", "bike", "truck", "mudplugger", "rally"],
+    "rustback_after_dark": ["baja", "atv", "bigrig", "monster", "buggy"]
+  }
+}

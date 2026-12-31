@@ -42,4 +42,4 @@ func _process(delta: float) -> void:
 			play()
 		else:
 			stop()
-	pitch_scale = clampf(vehicle.powertrain.rpm / _base_rpm, 0.4, 2.2) * lerpf(0.6, 1.0, Engine.time_scale)
+	pitch_scale = clampf(vehicle.powertrain.rpm / _base_rpm * vehicle.config.engine_pitch, 0.3, 2.6) * lerpf(0.6, 1.0, Engine.time_scale)

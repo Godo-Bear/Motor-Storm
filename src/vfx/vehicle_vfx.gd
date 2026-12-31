@@ -49,9 +49,10 @@ func follow(target: VehicleController, surfaces: Array[SurfaceType], dust_color:
 			add_child(particles)
 			emitters[id] = particles
 		_wheel_emitters[wheel.name] = emitters
-	for socket_name: StringName in [&"Socket_Exhaust_L", &"Socket_Exhaust_R"]:
+	for socket_name: StringName in _exhausts():
 		var socket: Node3D = vehicle.assets.socket(socket_name)
 		var flame: GPUParticles3D = _factory.create(library.get_profile(&"flame"))
+		flame.scale = Vector3.ONE * vehicle.config.flame_scale
 		socket.add_child(flame)
 		_flames.append(flame)
 		_flame_cores.append(_make_flame_core(socket))
@@ -90,7 +91,7 @@ func _follow_lightly(wheel_profiles: Array[StringName]) -> void:
 		var particles: GPUParticles3D = _factory.create(library.get_profile(id))
 		add_child(particles)
 		_wake[id] = particles
-	for socket_name: StringName in [&"Socket_Exhaust_L", &"Socket_Exhaust_R"]:
+	for socket_name: StringName in _exhausts():
 		_flame_cores.append(_make_flame_core(vehicle.assets.socket(socket_name)))
 	vehicle.exploded.connect(func(origin: Vector3) -> void:
 		shared._explosions.burst(origin, Vector3.UP))
@@ -115,7 +116,7 @@ func _update_wake(wrecked: bool) -> void:
 	if active != &"":
 		var basis: Basis = vehicle.global_transform.basis.orthonormalized()
 		_wake[active].amount_ratio = clampf(speed / 40.0, 0.2, 1.0)
-		_wake[active].global_transform = Transform3D(basis, vehicle.global_position + basis * Vector3(0, -0.6, 1.5))
+		_wake[active].global_transform = Transform3D(basis, vehicle.global_position + basis * Vector3(0, 0.15 - vehicle.ride_height(), vehicle.config.axles[-1].mount.z))
 
 
 ## Draws every pooled effect once out of sight so shaders compile behind the loading screen.
@@ -165,6 +166,13 @@ func _make_light(color: Color, reach: float) -> OmniLight3D:
 	return light
 
 
+## A bike has one pipe, everything else a pair.
+func _exhausts() -> Array[StringName]:
+	if vehicle.config.balance != null:
+		return [&"Socket_Exhaust_R"]
+	return [&"Socket_Exhaust_L", &"Socket_Exhaust_R"]
+
+
 func _make_flame_core(socket: Node3D) -> MeshInstance3D:
 	var forge: MeshForge = MeshForge.new()
 	var material: StandardMaterial3D = StandardMaterial3D.new()
@@ -203,8 +211,8 @@ func _process(delta: float) -> void:
 	_update_flame_cores(boosting, heat.heat)
 	_boost_light.visible = boosting
 	if boosting:
-		_boost_light.global_position = vehicle.assets.socket(&"Socket_Exhaust_L").global_position + vehicle.global_transform.basis.z * 0.8
-		_boost_light.light_energy = 2.0 + heat.heat * 1.5
+		_boost_light.global_position = vehicle.assets.socket(&"Socket_Exhaust_R").global_position + vehicle.global_transform.basis.z * 0.8
+		_boost_light.light_energy = (2.0 + heat.heat * 1.5) * vehicle.config.flame_scale
 
 	var warning: float = vehicle.config.heat.warning_threshold
 	_heat_smoke.emitting = not wrecked and heat.heat > warning * 0.85
@@ -223,7 +231,7 @@ func _update_flame_cores(boosting: bool, heat: float) -> void:
 		core.visible = boosting
 		if boosting:
 			var flicker: float = 0.8 + 0.25 * sin(_time * 71.0) + 0.15 * sin(_time * 113.0)
-			core.scale = Vector3(1.0 + heat * 0.5, 1.0 + heat * 0.5, flicker * (0.9 + heat))
+			core.scale = Vector3(1.0 + heat * 0.5, 1.0 + heat * 0.5, flicker * (0.9 + heat)) * vehicle.config.flame_scale
 
 
 func _physics_process(_delta: float) -> void:

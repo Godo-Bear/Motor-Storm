@@ -90,7 +90,7 @@ func test_progress_survives_saving_and_garbage() -> void:
 	for junk: String in ["", "[]", "nonsense", "{\"tour\":5,\"records\":[],\"body\":7,\"paint\":[],\"tours_won\":\"x\"}", "{\"tour\":{\"stop\":\"a\",\"points\":3,\"places\":{}}}"]:
 		Progress.apply(junk)
 		WorldTour.standings()
-		check(FallbackVehicleMesh.BODIES.has(Progress.body) and Progress.tour.has("stop"), "junk is harmless: %s" % junk)
+		check(VehicleClasses.has(Progress.body) and Progress.tour.has("stop"), "junk is harmless: %s" % junk)
 
 
 func test_merging_saves_keeps_whichever_got_further() -> void:
@@ -161,14 +161,52 @@ func test_messy_models_are_sorted_out() -> void:
 
 
 func test_every_body_builds() -> void:
-	var base: VehicleConfig = load("res://data/vehicles/rally_buggy.tres")
 	for body: StringName in CustomModel.all_bodies():
-		var car: VehicleController = VehicleController.new()
-		car.config = base.duplicate()
-		car.config.body = body
-		root.add_child(car)
-		check(car.wheel_states().size() == 4 and car.assets.wheel_node(&"Wheel_FL") != null, "%s" % body)
-		car.free()
+		for light: bool in [false, true]:
+			var car: VehicleController = VehicleController.new()
+			car.config = VehicleClasses.config(body)
+			car.is_light = light
+			root.add_child(car)
+			var wheels: int = 0
+			for axle: AxleConfig in car.config.axles:
+				for wheel_name: StringName in axle.wheel_names:
+					wheels += 1
+					check(car.assets.wheel_node(wheel_name) != null, "%s has %s" % [body, wheel_name])
+			check(car.wheel_states().size() == wheels, "%s: %d wheels" % [body, wheels])
+			check(car.assets.has_rider() == (body in [&"bike", &"atv"]), "%s: rider in the open" % body)
+			var lowest: float = INF
+			for axle: AxleConfig in car.config.axles:
+				lowest = minf(lowest, axle.mount.y - axle.wheel_radius)
+				check(car.config.wheel_guard_height - car.config.wheel_guard_radius > lowest - 0.05, "%s: nothing hangs below a squeezed wheel" % body)
+			car.free()
+
+
+func test_vehicle_classes_are_complete() -> void:
+	var last: float = 0.0
+	for id: StringName in VehicleClasses.ids():
+		var row: Dictionary = VehicleClasses.row(id)
+		var made: VehicleConfig = VehicleClasses.config(id)
+		check(FallbackVehicleMesh.BODIES.has(id) and made.body == id, "%s has art" % id)
+		check(made.mass >= last, "%s: listed by weight" % id)
+		last = made.mass
+		for stat: String in GaragePage.STATS:
+			check(row["stats"].has(stat) and int(row["stats"][stat]) in range(1, 6), "%s: %s" % [id, stat])
+	check(VehicleClasses.config(&"never_heard_of_it").mass == VehicleClasses.config(&"buggy").mass, "unknown bodies drive like the buggy")
+	check(GaragePage.body_title(&"bigrig") == "BIG RIG" and GaragePage.body_note(&"bike") != "", "the garage has words for them")
+
+
+func test_every_race_mixes_light_and_heavy() -> void:
+	for row: Dictionary in App.TRACKS:
+		var pack: Array[RivalConfig] = RaceSetup.load_pack("res://data/tracks/%s.json" % row["id"])
+		var light: int = 0
+		var heavy: int = 0
+		var seen: Dictionary[StringName, bool] = {}
+		for who: RivalConfig in pack:
+			seen[who.body] = true
+			var mass: float = VehicleClasses.config(who.body).mass
+			light += 1 if mass < 600.0 else 0
+			heavy += 1 if mass > 2400.0 else 0
+		check(pack.size() == 5 and seen.size() == 5 and light >= 1 and heavy >= 1, "%s: %s" % [row["id"], seen.keys()])
 
 
 # --- Touch ----------------------------------------------------------------------------------------
@@ -423,7 +461,9 @@ func test_tracks_change_as_the_race_goes_on() -> void:
 
 func test_explosions_hurt_cars_nearby() -> void:
 	var setup: RaceSetup = RaceSetup.new()
-	setup.rivals = RaceSetup.load_pack().slice(0, 3)
+	setup.rivals = RaceSetup.load_pack(setup.track_file).slice(0, 3)
+	for who: RivalConfig in setup.rivals:
+		who.body = &"buggy"
 	var game: RaceGame = await load_race(setup)
 	game.begin_race()
 	await ticks(400)
@@ -449,6 +489,65 @@ func test_explosions_hurt_cars_nearby() -> void:
 
 
 # --- Two players and online -----------------------------------------------------------------------
+
+func test_heavy_vehicles_flatten_light_ones() -> void:
+	for pair: Array in [[&"monster", &"buggy", true], [&"bigrig", &"bike", true], [&"rally", &"buggy", false], [&"monster", &"bigrig", false]]:
+		var setup: RaceSetup = RaceSetup.new()
+		setup.drivers[0].body = pair[0]
+		var who: RivalConfig = RivalConfig.new()
+		who.body = pair[1]
+		setup.rivals.append(who)
+		var game: RaceGame = await load_race(setup)
+		var car: VehicleController = game.vehicle
+		var other: VehicleController = game.rivals[0]
+		var foot: ScriptedInput = ScriptedInput.new()
+		game.add_child(foot)
+		foot.script_callback = func(_tick: int, _vehicle: VehicleController, frame: InputFrame) -> void: frame.throttle = 0.6
+		car.controls_enabled = true
+		other.input_provider = InputProvider.new()
+		var side: float = 1.0 if pair[1] == &"bike" else 0.0
+		for each: Array in [[car, 60.0, 0.0, 18.0], [other, 42.0, side, 0.0]]:
+			var placed: VehicleController = each[0]
+			var where: Transform3D = game.track.sampler.settle_on_ground(Transform3D(Basis.IDENTITY, Vector3(-130 + float(each[2]), 0, each[1])), placed.ride_height() - placed.parked_sag())
+			placed.restart(where)
+			placed.place(where, each[3])
+		car.input_provider = foot
+		await ticks(4)
+		other._protection = 0.0
+		var hits: Array[int] = [0]
+		car.flattened.connect(func(_who: VehicleController) -> void: hits[0] += 1)
+		await ticks(220)
+		var said: String = "%s over %s" % [pair[0], pair[1]]
+		check(car.can_crush(other) == pair[2], "%s: weight decides" % said)
+		check(other.assets.is_flat == pair[2] and hits[0] == (1 if pair[2] else 0), "%s: flat %s, counted %d" % [said, other.assets.is_flat, hits[0]])
+		if pair[2]:
+			check(other.is_wrecked() and not car.is_wrecked() and car.global_position.z < other.global_position.z, "%s: rolls on" % said)
+			await ticks(600)
+			check(not other.assets.is_flat and not other.is_wrecked(), "%s: the next life is round again" % said)
+		game.queue_free()
+		await process_frame
+
+
+func test_bikes_stay_up_and_lean() -> void:
+	var setup: RaceSetup = RaceSetup.new()
+	setup.drivers[0].body = &"bike"
+	var game: RaceGame = await load_race(setup)
+	var car: VehicleController = game.vehicle
+	var foot: ScriptedInput = ScriptedInput.new()
+	game.add_child(foot)
+	car.input_provider = foot
+	car.controls_enabled = true
+	await ticks(200)
+	check(car.global_transform.basis.y.y > 0.97, "stands still without falling over")
+	foot.script_callback = func(_tick: int, _vehicle: VehicleController, frame: InputFrame) -> void:
+		frame.throttle = 0.7
+		frame.steer = 0.4
+	await ticks(200)
+	check(not car.is_wrecked() and car.linear_velocity.length() > 8.0, "drives a bend at %.1f m/s" % car.linear_velocity.length())
+	check(absf(car.balance.lean) > 0.08, "leans %.2f rad into it" % car.balance.lean)
+	game.queue_free()
+	await process_frame
+
 
 func test_split_screen_keeps_two_players_apart() -> void:
 	var setup: RaceSetup = RaceSetup.new()

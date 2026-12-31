@@ -14,8 +14,6 @@ const RESULTS_DELAY: float = 2.6
 ## How long the first of two players waits for the other to finish.
 const SPLIT_PATIENCE: float = 60.0
 const CAR_DIRT: float = 0.34
-## How far the springs settle under a parked car.
-const PARKED_SAG: float = 0.17
 ## Seconds between looks at which rivals are close enough for full detail.
 const DETAIL_INTERVAL: float = 0.2
 const WHEELS_VISIBLE: float = 70.0
@@ -144,7 +142,7 @@ func _fill_grid() -> void:
 
 ## The server decided who starts where; the same list builds the same grid for everyone.
 func _fill_online_grid() -> void:
-	var bots: Array[RivalConfig] = RaceSetup.load_pack()
+	var bots: Array[RivalConfig] = RaceSetup.load_pack(setup.track_file)
 	for entry: Dictionary in setup.net.entries:
 		var id: int = entry["id"]
 		if id == setup.net.my_slot:
@@ -170,7 +168,8 @@ func _add_seat(driver: RaceSetup.Driver, index: int) -> void:
 	seat.driver = driver
 	var car: VehicleController = vehicle_scene.instantiate() as VehicleController
 	car.name = "PlayerVehicle" if index == 0 else "PlayerVehicle%d" % (index + 1)
-	car.config = _dressed(Upgrades.tuned(car.config, driver.levels), driver.body, driver.paint, car.config.accent_color, car.config.race_number + index)
+	var stock: VehicleConfig = VehicleClasses.config(driver.body)
+	car.config = _dressed(Upgrades.tuned(stock, driver.levels), driver.body, driver.paint, stock.accent_color, stock.race_number + index)
 	add_child(car)
 	_prepare(car)
 	seat.vehicle = car
@@ -231,8 +230,8 @@ func _add_judge(seat: Seat) -> void:
 func _add_rival(who: RivalConfig, index: int, level: int, levels: Dictionary = {}, is_local: bool = true) -> RacerProgress:
 	var car: VehicleController = vehicle_scene.instantiate() as VehicleController
 	car.name = "Rival_%s" % who.id
-	var stock: TireConfig = car.config.tires
-	car.config = _dressed(Upgrades.tuned(car.config, levels if not levels.is_empty() else Upgrades.uniform(level)), who.body, who.paint_color, who.accent_color, who.number)
+	var stock: VehicleConfig = VehicleClasses.config(who.body)
+	car.config = _dressed(Upgrades.tuned(stock, levels if not levels.is_empty() else Upgrades.uniform(level)), who.body, who.paint_color, who.accent_color, who.number)
 	car.is_light = true
 	car.simulation_phase = index
 	add_child(car)
@@ -244,14 +243,14 @@ func _add_rival(who: RivalConfig, index: int, level: int, levels: Dictionary = {
 	progress.color = who.paint_color
 	progress.is_player = false
 	if is_local:
-		_put_driver_in(car, who, progress, index, stock)
+		_put_driver_in(car, who, progress, index, stock.tires)
 	return progress
 
 
 func _put_driver_in(car: VehicleController, who: RivalConfig, progress: RacerProgress, index: int, stock: TireConfig) -> void:
 	var driver: RivalInput = _make_driver(who, progress, index + 2)
 	# Better tires let the same nerve carry more speed through a corner.
-	driver.skill = setup.skill * sqrt(car.config.tires.mu_lateral / stock.mu_lateral)
+	driver.skill = setup.skill * car.config.ai_pace * sqrt(car.config.tires.mu_lateral / stock.mu_lateral)
 	car.input_provider = driver
 
 
@@ -270,7 +269,7 @@ func remove_car(progress: RacerProgress) -> void:
 ## The host left and this machine is the new host: its bots drive on from where they are.
 func take_over(progress: RacerProgress) -> void:
 	progress.vehicle.release_puppet()
-	for who: RivalConfig in RaceSetup.load_pack():
+	for who: RivalConfig in RaceSetup.load_pack(setup.track_file):
 		if who.id == progress.id:
 			_put_driver_in(progress.vehicle, who, progress, progress.order, progress.vehicle.config.tires)
 
@@ -287,7 +286,7 @@ func _add_name_tag(car: VehicleController, called: String, color: Color) -> void
 	tag.fixed_size = true
 	tag.pixel_size = 0.0009
 	tag.no_depth_test = true
-	tag.position = Vector3.UP * 1.9
+	tag.position = Vector3.UP * (car.config.socket_camera.y + 1.0)
 	car.add_child(tag)
 
 
@@ -315,8 +314,7 @@ func _prepare(car: VehicleController) -> void:
 
 
 func ride_height() -> float:
-	var axle: AxleConfig = vehicle.config.axles[0]
-	return axle.rest_length + axle.wheel_radius - axle.mount.y
+	return vehicle.ride_height()
 
 
 func spawn_transform() -> Transform3D:
@@ -328,7 +326,7 @@ func place_grid() -> void:
 		vehicle.restart(spawn_transform())
 		return
 	for i: int in _grid.size():
-		_grid[i].restart(track.grid_transform(i, ride_height()))
+		_grid[i].restart(track.grid_transform(i, _grid[i].ride_height()))
 
 
 # --- Presentation ---------------------------------------------------------------------------------
@@ -425,20 +423,21 @@ func show_huds(shown: bool) -> void:
 ## A parked copy of the player's car in the chosen body and paint, standing where the real one is.
 func make_show_car(body: StringName, paint: Color) -> VehicleController:
 	var car: VehicleController = vehicle_scene.instantiate() as VehicleController
-	car.config = _dressed(car.config, body, paint, vehicle.config.accent_color, vehicle.config.race_number)
+	car.config = _dressed(VehicleClasses.config(body), body, paint, vehicle.config.accent_color, vehicle.config.race_number)
 	car.freeze = true
 	car.collision_layer = 0
 	car.collision_mask = 0
 	add_child(car)
 	car.set_physics_process(false)
-	car.global_transform = track.sampler.settle_on_ground(vehicle.global_transform, ride_height() - PARKED_SAG)
+	car.global_transform = track.sampler.settle_on_ground(vehicle.global_transform, car.ride_height() - car.parked_sag())
 	for wheel: WheelState in car.wheel_states():
-		wheel.strut_length = wheel.axle.rest_length - PARKED_SAG
+		wheel.strut_length = wheel.axle.rest_length - car.parked_sag()
 	car.assets.update_wheels(car.wheel_states())
 	if not headless:
 		car.assets.set_soil(track.biome.dust_color, CAR_DIRT * 0.4)
 	car.reset_physics_interpolation()
 	_show_car = car
+	camera.showcase_scale = maxf(car.config.camera_scale, 0.9)
 	vehicle.visible = false
 	return car
 

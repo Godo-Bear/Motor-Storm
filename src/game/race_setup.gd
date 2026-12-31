@@ -51,9 +51,15 @@ func is_stunt() -> bool:
 	return not stunt.is_empty()
 
 
-## The rival pack is the same everywhere, so grudges carry over between events.
-static func load_pack() -> Array[RivalConfig]:
+## The rival pack is the same everywhere, so grudges carry over between events. What each of them
+## drives depends on the track, and is the same on every machine in an online race.
+static func load_pack(track_path: String) -> Array[RivalConfig]:
+	var lineups: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/rivals/lineups.json"))
+	var rides: Array = lineups["tracks"].get(track_path.get_file().get_basename(), [])
 	var pack: Array[RivalConfig] = []
-	for id: String in ["rosa_vega", "kit_sparrow", "dutch", "mako", "ash_lindqvist"]:
-		pack.append(load("res://data/rivals/%s.tres" % id) as RivalConfig)
+	for id: String in lineups["drivers"]:
+		var who: RivalConfig = (load("res://data/rivals/%s.tres" % id) as RivalConfig).duplicate() as RivalConfig
+		if pack.size() < rides.size():
+			who.body = StringName(rides[pack.size()] as String)
+		pack.append(who)
 	return pack

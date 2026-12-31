@@ -239,8 +239,12 @@ func _step_wheel(body: VehicleController, wheel: WheelState, input: InputFrame, 
 	wheel.slide_speed = sqrt(slide_long * slide_long + speed_lat * speed_lat)
 
 	var pace: float = absf(speed_long)
-	var resistance: float = wheel.load * (surface.rolling_resistance + surface.rut_drag * wheel.wear + tire.rolling_resistance)
-	resistance += surface.viscous_drag * pace * wheel.load / tire.reference_load
+	var resistance: float = wheel.load * ((surface.rolling_resistance + surface.rut_drag * wheel.wear) * tire.soft_ground_drag + tire.rolling_resistance)
+	resistance += surface.viscous_drag * tire.soft_ground_drag * pace * wheel.load / tire.reference_load
 	resistance = minf(resistance, pace * share_mass / delta)
-	body.push(forward * (total_long - resistance * signf(speed_long)), contact + _roof * tire.pitch_center_height)
+	var pull_point: Vector3 = contact + _roof * tire.pitch_center_height
+	if wheel.partner == null:
+		# A leaning bike carries its weight beside the tire tracks; the pull must not turn it in.
+		pull_point += right * (_center - pull_point).dot(right)
+	body.push(forward * (total_long - resistance * signf(speed_long)), pull_point)
 	body.push(right * total_lat, contact + _roof * tire.roll_center_height)

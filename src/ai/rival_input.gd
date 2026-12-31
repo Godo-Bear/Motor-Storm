@@ -212,7 +212,7 @@ func _wants_speed_for(distance: float, vehicle: VehicleController) -> bool:
 
 func _choose_lane(vehicle: VehicleController, delta: float) -> void:
 	var index: int = track.route.index_at(_along + 14.0)
-	var half: float = track.route.widths[index] - 2.6
+	var half: float = track.route.widths[index] - 1.5 - vehicle.config.half_width
 	# Lean toward the inside of the bend.
 	var wanted: float = (config.lane * 0.55 + profile.bends[index] * 0.45) * half
 	var mine: float = track.route.lateral_at(vehicle.global_position, _along)
@@ -227,13 +227,17 @@ func _choose_lane(vehicle: VehicleController, delta: float) -> void:
 		var theirs: float = mine + offset.dot(forward.cross(Vector3.UP))
 		if ahead < 5.0 and config.aggression > 0.5 and other.is_player:
 			wanted = theirs
-		elif absf(theirs - mine) < 2.8:
+			continue
+		var room: float = other.vehicle.config.half_width + vehicle.config.half_width
+		if absf(theirs - mine) < room + 0.6:
 			# Pass on whichever side has more road.
-			wanted = theirs + (3.4 if theirs < 0.0 else -3.4)
+			wanted = theirs + (room + 1.2 if theirs < 0.0 else -room - 1.2)
 	_lane = move_toward(_lane, clampf(wanted, -half, half), 5.0 * delta)
 
 
 func _consider_detours(vehicle: VehicleController) -> void:
+	if not vehicle.config.ai_uses_shortcuts:
+		return
 	for detour: Dictionary in _detours:
 		var gap: float = track.route.distance_ahead(_along, detour["entry"])
 		if gap > 26.0:

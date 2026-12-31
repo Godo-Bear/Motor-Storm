@@ -45,6 +45,7 @@ func follow(target: VehicleController, surfaces: Array[SurfaceType]) -> void:
 
 	vehicle.exploded.connect(func(_origin: Vector3) -> void: play(&"explosion", 1.0))
 	vehicle.crashed.connect(func(_cause: String) -> void: play(&"crunch", 1.0))
+	vehicle.flattened.connect(func(_other: VehicleController) -> void: play(&"crunch", 1.0))
 	vehicle.water_entered.connect(func(_point: Vector3, speed: float) -> void: play(&"splash", clampf(speed / 22.0, 0.2, 1.0)))
 	vehicle.gear_shifted.connect(func(_gear: int) -> void: play(&"shift_pop", 0.35))
 	vehicle.stunt_completed.connect(func(_flips: Vector3i, _name: String) -> void: play(&"stunt", 0.7))
@@ -138,7 +139,7 @@ func _update_engine(alive: bool, slow: float, delta: float) -> void:
 			weight = minf(weight, 1.0 - clampf(inverse_lerp(points[i], points[i + 1], rpm), 0.0, 1.0))
 		# Equal-power crossfade.
 		_set_level(_engine[i], sqrt(maxf(weight, 0.0)) * load_level * library.engine_volume if alive else 0.0, delta, 18.0)
-		_engine[i].pitch_scale = clampf(rpm / points[i] * slow, 0.3, 3.0)
+		_engine[i].pitch_scale = clampf(rpm / points[i] * vehicle.config.engine_pitch * slow, 0.25, 3.0)
 
 
 func _on_impacted(_point: Vector3, _normal: Vector3, strength: float) -> void:

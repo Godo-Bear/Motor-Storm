@@ -7,6 +7,7 @@ const NODE_CHASSIS: StringName = &"ChassisMesh"
 const NODE_HULL: StringName = &"CollisionHull"
 const FACE_LEFT: Basis = Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1))
 const PART_PREFIX: String = "Part_"
+const RIDER: StringName = &"Part_Rider"
 const WHEEL_PREFIX: String = "Wheel_"
 const SOCKETS: Array[StringName] = [&"Socket_Exhaust_L", &"Socket_Exhaust_R", &"Socket_Engine_Heat", &"Socket_Camera_Chase", &"Socket_Driver"]
 const REQUIRED_MODEL_NODES: Array[StringName] = [&"ChassisMesh", &"Wheel_FL", &"Wheel_FR", &"Wheel_RL", &"Wheel_RR"]
@@ -34,6 +35,14 @@ var _body_material: ShaderMaterial
 var _wheel_material: ShaderMaterial
 var _scorched: StandardMaterial3D
 var _model_yaw: Basis = Basis.IDENTITY
+## Set after something heavy drove over the vehicle.
+var is_flat: bool = false
+var _squash: Transform3D = Transform3D.IDENTITY
+var _hull: CollisionShape3D
+var _hull_points: PackedVector3Array
+var _guards: Array[CollisionShape3D] = []
+## Everything that tilts with a two-wheeler, and where it sits when upright.
+var _tilting: Dictionary[Node3D, Transform3D] = {}
 
 
 ## Checks a candidate model scene. Returns problems; empty = drops straight in.
@@ -97,7 +106,7 @@ func update_wheels(states: Array[WheelState]) -> void:
 	for i: int in _links.size():
 		var link: Dictionary = _links[i]
 		var state: WheelState = link["state"]
-		var from: Vector3 = link["anchor"]
+		var from: Vector3 = _squash * (link["anchor"] as Vector3)
 		var to: Vector3 = state.hub_position() + (link["offset"] as Vector3)
 		var direction: Vector3 = to - from
 		var radius: float = link["radius"]
@@ -109,6 +118,11 @@ func attach_links(states: Array[WheelState]) -> void:
 	if not fallbacks_used.has(String(NODE_CHASSIS)):
 		return
 	for state: WheelState in states:
+		var own: Array[Array] = ClassArt.links(_config.body, state)
+		for link: Array in own:
+			_add_link(link[0], state, link[1], link[2])
+		if not own.is_empty():
+			continue
 		var side: float = signf(state.mount.x)
 		var inner: float = side * 0.34
 		for reach: float in [-0.28, 0.28]:
@@ -119,7 +133,7 @@ func attach_links(states: Array[WheelState]) -> void:
 	_link_mesh.transform_format = MultiMesh.TRANSFORM_3D
 	_link_mesh.mesh = FallbackVehicleMesh.build_link()
 	_link_mesh.instance_count = _links.size()
-	_link_mesh.custom_aabb = AABB(Vector3(-1.2, -1.2, -2.2), Vector3(2.4, 2.4, 4.4))
+	_link_mesh.custom_aabb = _reach()
 	_add_multimesh(_link_mesh, _body_material)
 
 
@@ -157,6 +171,50 @@ func _show_parts(shown: bool) -> void:
 		part.visible = shown
 
 
+## Tilts the visible bike around the line its tires stand on.
+func set_lean(angle: float, ground_depth: float) -> void:
+	if _tilting.is_empty():
+		for node: Node in _root.get_children():
+			if node is Node3D and not node is CollisionShape3D:
+				_tilting[node as Node3D] = (node as Node3D).transform
+	if is_flat:
+		return
+	var pivot: Transform3D = Transform3D(Basis.IDENTITY, Vector3.DOWN * ground_depth)
+	var tilt: Transform3D = pivot * Transform3D(Basis(Vector3.BACK, angle), Vector3.ZERO) * pivot.affine_inverse()
+	for node: Node3D in _tilting:
+		if is_instance_valid(node):
+			node.transform = tilt * _tilting[node]
+
+
+## Motorcycles and ATVs carry their rider in the open, and lose them first.
+func has_rider() -> bool:
+	return _parts.size() > 0 and _parts[0].name == RIDER
+
+
+## height: share of the bodywork's height that is left, 1 = undamaged.
+func set_flat(height: float) -> void:
+	if is_flat == (height < 1.0):
+		return
+	is_flat = height < 1.0
+	var floor_height: float = INF
+	for point: Vector3 in _hull_points:
+		floor_height = minf(floor_height, point.y)
+	# The metal spreads sideways as it goes down.
+	var squash: Vector3 = Vector3(1.0 + (1.0 - height) * 0.22, height, 1.0 + (1.0 - height) * 0.08)
+	var offset: Vector3 = Vector3(0, floor_height * (1.0 - height), 0)
+	_squash = Transform3D(Basis.from_scale(Vector3(1, height, 1)), offset)
+	var chassis: Node3D = _root.get_node(NodePath(NODE_CHASSIS))
+	for piece: Node3D in [chassis] + _parts:
+		piece.scale = squash
+		piece.position = offset if is_flat else Vector3.ZERO
+	var points: PackedVector3Array = PackedVector3Array()
+	for point: Vector3 in _hull_points:
+		points.append(point * Vector3(1, height, 1) + offset)
+	(_hull.shape as ConvexPolygonShape3D).points = points
+	for guard: CollisionShape3D in _guards:
+		guard.disabled = is_flat
+
+
 func set_scorched(active: bool) -> void:
 	for node: Node in _root.find_children("*", "MeshInstance3D", true, false):
 		if node.is_in_group(&"vehicle_art"):
@@ -183,12 +241,13 @@ func _bind_chassis(model: Node3D) -> void:
 	_body_material = FallbackVehicleMesh.build_material(_config, false)
 	var is_rival: bool = _root.is_light
 	var meshes: Dictionary[StringName, Mesh] = FallbackVehicleMesh.build_chassis(_config, is_rival)
-	_bare_mesh = _weld([meshes[NODE_CHASSIS], FallbackVehicleMesh.build_number(_config)], FallbackVehicleMesh.build_driver(_config))
+	_bare_mesh = _weld([meshes[NODE_CHASSIS], FallbackVehicleMesh.build_number(_config)], FallbackVehicleMesh.build_driver(_config), _config.art_scale)
 	meshes.erase(NODE_CHASSIS)
 	var pieces: Array[Mesh] = [_bare_mesh]
 	for key: StringName in meshes:
-		_add_mesh(_add_part(key), meshes[key], _body_material)
-		pieces.append(meshes[key])
+		var part: Mesh = meshes[key] if _config.art_scale == 1.0 else _weld([meshes[key]], null, _config.art_scale)
+		_add_mesh(_add_part(key), part, _body_material)
+		pieces.append(part)
 	_whole_mesh = _weld(pieces, null)
 	_chassis = chassis
 	chassis.mesh = _whole_mesh
@@ -197,11 +256,11 @@ func _bind_chassis(model: Node3D) -> void:
 
 
 ## One mesh is one draw call, two with its shadow; a car in pieces would be a dozen.
-func _weld(pieces: Array[Mesh], driver: Mesh) -> ArrayMesh:
+func _weld(pieces: Array[Mesh], driver: Mesh, size: float = 1.0) -> ArrayMesh:
 	var tool: SurfaceTool = SurfaceTool.new()
 	for piece: Mesh in pieces:
 		if piece != null:
-			tool.append_from(piece, 0, Transform3D.IDENTITY)
+			tool.append_from(piece, 0, Transform3D(Basis.from_scale(Vector3.ONE * size)))
 	if driver != null:
 		tool.append_from(driver, 0, Transform3D(Basis.IDENTITY, _config.socket_driver))
 	return tool.commit()
@@ -221,7 +280,7 @@ func _bind_wheel_sets() -> void:
 		multi.transform_format = MultiMesh.TRANSFORM_3D
 		multi.mesh = FallbackVehicleMesh.build_wheel(axle, _root.is_light)
 		multi.instance_count = axle.wheel_names.size()
-		multi.custom_aabb = AABB(Vector3(-1.4, -1.4, -2.4), Vector3(2.8, 2.8, 4.8))
+		multi.custom_aabb = _reach()
 		var wheels: MultiMeshInstance3D = _add_multimesh(multi, _wheel_material)
 		if not _root.is_light:
 			wheels.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -229,6 +288,16 @@ func _bind_wheel_sets() -> void:
 		for wheel_name: StringName in axle.wheel_names:
 			_wheels[wheel_name] = _ensure(wheel_name, Node3D.new())
 			fallbacks_used.append(String(wheel_name))
+
+
+## Room every moving part stays within, so that nothing is culled too early.
+func _reach() -> AABB:
+	var box: AABB = AABB()
+	for axle: AxleConfig in _config.axles:
+		var size: Vector3 = Vector3.ONE * (axle.wheel_radius + axle.rest_length)
+		for side: float in [-1.0, 1.0]:
+			box = box.merge(AABB(axle.mount * Vector3(side, 1, 1) - size, size * 2.0))
+	return box
 
 
 func _add_multimesh(multi: MultiMesh, material: Material) -> MultiMeshInstance3D:
@@ -302,6 +371,8 @@ func _bind_hull(model: Node3D) -> void:
 	else:
 		shape.points = _config.hull_points
 	hull.shape = shape
+	_hull = hull
+	_hull_points = shape.points
 	# Wheel guards keep rocks out of the wheels and let a rolling car bounce off its tires.
 	for axle: AxleConfig in _config.axles:
 		for i: int in axle.wheel_names.size():
@@ -313,6 +384,7 @@ func _bind_hull(model: Node3D) -> void:
 			var side: float = -1.0 if i == 0 and axle.wheel_names.size() == 2 else 1.0
 			guard.position = Vector3(axle.mount.x * side, _config.wheel_guard_height, axle.mount.z)
 			_root.add_child(guard)
+			_guards.append(guard)
 
 
 # --- Helpers --------------------------------------------------------------------------------------

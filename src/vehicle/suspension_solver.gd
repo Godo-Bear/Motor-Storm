@@ -12,6 +12,8 @@ const COLLISION_MASK: int = 0b011
 var wheels: Array[WheelState] = []
 var grounded_count: int = 0
 var average_normal: Vector3 = Vector3.UP
+## Below 1 the springs are broken and the vehicle sags onto its belly.
+var strength: float = 1.0
 
 var _config: VehicleConfig
 var _offsets: PackedFloat32Array = RAY_OFFSETS
@@ -82,8 +84,11 @@ func step(body: VehicleController, sampler: TerrainSurfaceSampler, delta: float)
 			force += axle.bump_stop_rate * into_stop * into_stop
 		if wheel.partner != null:
 			force += axle.anti_roll_rate * (wheel.compression - wheel.partner.compression)
-		wheel.load = clampf(force, 0.0, axle.max_load) * clampf(up.dot(wheel.contact_normal) * 1.5, 0.0, 1.0)
+		var most: float = axle.max_load_on_vehicles if wheel.collider is VehicleController else axle.max_load
+		wheel.load = strength * clampf(force, 0.0, most) * clampf(up.dot(wheel.contact_normal) * 1.5, 0.0, 1.0)
 		body.push(wheel.contact_normal * wheel.load, wheel.contact_point)
+		if wheel.collider is VehicleController:
+			body.stand_on(wheel.collider as VehicleController, -wheel.contact_normal * wheel.load * delta, wheel.contact_point)
 
 
 func _cast(wheel: WheelState, space: PhysicsDirectSpaceState3D, sampler: TerrainSurfaceSampler, basis: Basis, delta: float) -> void:
@@ -123,7 +128,7 @@ func _cast(wheel: WheelState, space: PhysicsDirectSpaceState3D, sampler: Terrain
 	wheel.contact_normal = best["normal"]
 	wheel.collider = best["collider"]
 	sampler.sample_wheel(wheel)
-	best_length += wheel.surface.sink_depth + wheel.surface.rut_depth * wheel.wear + _roughness(wheel)
+	best_length += (wheel.surface.sink_depth + wheel.surface.rut_depth * wheel.wear) * minf(_config.tires.soft_ground_drag, 1.0) + _roughness(wheel)
 	wheel.compression = maxf(axle.rest_length - best_length, 0.0)
 	wheel.strut_length = clampf(best_length, 0.0, axle.rest_length)
 

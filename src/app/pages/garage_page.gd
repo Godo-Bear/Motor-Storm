@@ -2,7 +2,7 @@ class_name GaragePage
 extends RefCounted
 ## Looks on one tab, upgrades on the other. The parked car behind it shows every change at once.
 
-const BODY_NAMES: Dictionary[StringName, String] = {&"buggy": "BUGGY", &"rally": "RALLY", &"truck": "TRUCK", &"baja": "BAJA"}
+const STATS: Array[String] = ["SPEED", "TURNING", "MUD", "STRENGTH"]
 
 var _app: App
 
@@ -12,7 +12,12 @@ func _init(app: App) -> void:
 
 
 static func body_title(body: StringName) -> String:
-	return BODY_NAMES[body] if BODY_NAMES.has(body) else CustomModel.title(body)
+	return VehicleClasses.row(body)["name"] if VehicleClasses.has(body) else CustomModel.title(body)
+
+
+static func body_note(body: StringName) -> String:
+	var row: Dictionary = VehicleClasses.row(body)
+	return row["note"] if VehicleClasses.has(body) else "Drives like the %s." % (row["name"] as String).to_lower()
 
 
 func open(upgrades_first: bool = false) -> void:
@@ -41,31 +46,36 @@ func open(upgrades_first: bool = false) -> void:
 
 
 func _fill_looks(column: VBoxContainer) -> void:
-	column.add_child(UiKit.text("BODY", 26, UiKit.ORANGE))
+	column.add_child(UiKit.text("VEHICLE", 26, UiKit.ORANGE))
 	var bodies: GridContainer = GridContainer.new()
-	bodies.columns = 2
-	bodies.add_theme_constant_override(&"h_separation", 30)
-	bodies.add_theme_constant_override(&"v_separation", 14)
+	bodies.columns = 3
+	bodies.add_theme_constant_override(&"h_separation", 18)
+	bodies.add_theme_constant_override(&"v_separation", 10)
 	var body_group: ButtonGroup = ButtonGroup.new()
+	var card: ClassCard = ClassCard.new()
 	for body: StringName in CustomModel.all_bodies():
 		var pick: Button = UiKit.choice(body_title(body), body_group, Progress.body == body, _app.click(func() -> void:
 			Progress.body = body
-			_app.refresh_show_car()), 40)
-		pick.custom_minimum_size.x = 260
+			card.show_body(body)
+			_app.refresh_show_car()), 28)
+		pick.custom_minimum_size.x = 236
 		bodies.add_child(pick)
-	column.add_child(bodies if bodies.get_child_count() <= 6 else _app.scroller(bodies, 240.0, 620.0))
+	column.add_child(bodies if bodies.get_child_count() <= 9 else _app.scroller(bodies, 200.0, 760.0))
+	card.show_body(Progress.body)
+	column.add_child(card)
 	column.add_child(UiKit.text("PAINT", 26, UiKit.ORANGE))
 	var paints: GridContainer = GridContainer.new()
-	paints.columns = 5
-	paints.add_theme_constant_override(&"h_separation", 26)
+	paints.columns = 10
+	paints.add_theme_constant_override(&"h_separation", 14)
 	paints.add_theme_constant_override(&"v_separation", 14)
 	var paint_group: ButtonGroup = ButtonGroup.new()
 	for color: Color in App.PAINTS:
-		paints.add_child(UiKit.swatch(color, paint_group, Progress.paint.is_equal_approx(color), _app.click(func() -> void:
+		var swatch: Button = UiKit.swatch(color, paint_group, Progress.paint.is_equal_approx(color), _app.click(func() -> void:
 			Progress.paint = color
-			_app.refresh_show_car())))
+			_app.refresh_show_car()))
+		swatch.custom_minimum_size = Vector2(62, 54)
+		paints.add_child(swatch)
 	column.add_child(paints)
-	column.add_child(UiKit.text("Every body drives the same, so pick the one you like.", 26, UiKit.INK))
 
 
 func _fill_upgrades(column: VBoxContainer) -> void:
@@ -98,6 +108,38 @@ func _upgrade_row(row: Dictionary) -> Control:
 			open(true))
 	line.add_child(buy)
 	return line
+
+
+## What the chosen vehicle is good at.
+class ClassCard:
+	extends VBoxContainer
+	var _note: Label
+	var _pips: Array[Pips] = []
+
+
+	func _init() -> void:
+		add_theme_constant_override(&"separation", 6)
+		_note = UiKit.text("", 26, UiKit.INK, 740.0)
+		_note.custom_minimum_size.y = 66
+		add_child(_note)
+		var grid: GridContainer = GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override(&"h_separation", 20)
+		for stat: String in STATS:
+			var called: Label = UiKit.text(stat, 24)
+			called.custom_minimum_size.x = 130
+			grid.add_child(called)
+			var pips: Pips = Pips.new()
+			_pips.append(pips)
+			grid.add_child(pips)
+		add_child(grid)
+
+
+	func show_body(body: StringName) -> void:
+		_note.text = GaragePage.body_note(body)
+		for i: int in STATS.size():
+			_pips[i].lit = int(VehicleClasses.row(body)["stats"][STATS[i]])
+			_pips[i].queue_redraw()
 
 
 ## Level lamps, slanted like the rest of the interface.

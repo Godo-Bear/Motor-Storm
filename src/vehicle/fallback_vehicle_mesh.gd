@@ -1,9 +1,11 @@
 class_name FallbackVehicleMesh
 extends RefCounted
-## Built-in car art: four sculpted bodies on the same running gear, used for any node a custom model
+## Built-in car art: four sculpted bodies on the same running gear (the rest is in ClassArt), used for any node a custom model
 ## does not provide. Meshes are built once per body and shared; paint lives in the material.
 
-const BODIES: Array[StringName] = [&"buggy", &"rally", &"truck", &"baja"]
+const BODIES: Array[StringName] = [&"bike", &"atv", &"baja", &"buggy", &"rally", &"truck", &"mudplugger", &"monster", &"bigrig"]
+## Bodies whose driver can be seen from outside.
+const OPEN_BODIES: Array[StringName] = [&"buggy", &"mudplugger"]
 const CHASSIS: StringName = &"ChassisMesh"
 
 const TRIM: Color = Color(0.055, 0.058, 0.065, 0.8)
@@ -34,6 +36,7 @@ static func build_material(config: VehicleConfig, for_wheel: bool) -> ShaderMate
 	material.set_shader_parameter(&"paint", config.paint_color)
 	material.set_shader_parameter(&"accent", config.accent_color)
 	material.set_shader_parameter(&"is_wheel", for_wheel)
+	material.set_shader_parameter(&"art_scale", 1.0 if for_wheel else config.art_scale)
 	material.set_shader_parameter(&"livery", shape.livery)
 	material.set_shader_parameter(&"door", shape.door)
 	material.set_shader_parameter(&"roundel", shape.roundel)
@@ -51,11 +54,12 @@ static func build_chassis(config: VehicleConfig, whole: bool = false) -> Diction
 			&"rally": _build_rally(forges, config)
 			&"truck": _build_truck(forges, config)
 			&"baja": _build_baja(forges, config)
-			_: _build_buggy(forges, config)
+			&"buggy": _build_buggy(forges, config)
+			_: ClassArt.build(body, forges, config)
 		if whole:
 			for part: StringName in forges.keys():
-				# Nose and wing still fly off; the rest is welded on.
-				if part != CHASSIS and part != &"Part_Bumper_F" and part != &"Part_Spoiler":
+				# Rider, nose and wing still fly off; the rest is welded on.
+				if not part in [CHASSIS, &"Part_Rider", &"Part_Bumper_F", &"Part_Spoiler"]:
 					forges[CHASSIS].absorb(forges[part])
 					forges.erase(part)
 		var built: Dictionary[StringName, Mesh] = {}
@@ -85,6 +89,8 @@ static func build_number(config: VehicleConfig) -> ArrayMesh:
 
 
 static func shape_of(body: StringName) -> BodyShape:
+	if ClassArt.draws(body):
+		return ClassArt.shape_of(body)
 	var s: BodyShape = BodyShape.new()
 	match body:
 		&"rally":
@@ -383,7 +389,7 @@ static func _build_underbody(f: CarForge, half: float, from: float, to: float, t
 
 static func _build_exhausts(f: CarForge, config: VehicleConfig, from_z: float) -> void:
 	f.mirrored = true
-	var tip: Vector3 = config.socket_exhaust
+	var tip: Vector3 = config.socket_exhaust / config.art_scale
 	f.pipe(PackedVector3Array([Vector3(tip.x, tip.y - 0.10, from_z), tip + Vector3(0, -0.05, -0.16), tip]), 0.055, STEEL, 10, 0.066)
 	f.lathe(tip, Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT), PackedVector2Array([Vector2(-0.10, 0.03), Vector2(0.012, 0.055), Vector2(0.012, 0.078), Vector2(-0.04, 0.078)]), PackedColorArray([TRIM, STEEL]), 12)
 	f.mirrored = false
@@ -454,6 +460,9 @@ static func build_wheel(axle: AxleConfig, simple: bool = false) -> ArrayMesh:
 	var key: Vector3 = Vector3(axle.wheel_radius, axle.wheel_width, 1.0 if simple else 0.0)
 	if _wheels.has(key):
 		return _wheels[key]
+	if axle.wheel_names.size() == 1:
+		_wheels[key] = ClassArt.build_bike_wheel(axle, simple)
+		return _wheels[key]
 	var r: float = axle.wheel_radius
 	var w: float = axle.wheel_width * 0.5
 	var f: CarForge = CarForge.new()
@@ -491,9 +500,9 @@ static func build_wheel(axle: AxleConfig, simple: bool = false) -> ArrayMesh:
 	return _wheels[key]
 
 
-## Only the open buggy shows its driver. Origin = Socket_Driver.
+## Only open cars show their driver. Origin = Socket_Driver.
 static func build_driver(config: VehicleConfig) -> ArrayMesh:
-	if config.body != &"buggy" and BODIES.has(config.body):
+	if BODIES.has(config.body) and not OPEN_BODIES.has(config.body):
 		return null
 	if not _bodies.has(&"driver"):
 		var f: CarForge = CarForge.new()

@@ -55,7 +55,7 @@ static func make_setup() -> RaceSetup:
 	var setup: RaceSetup = RaceSetup.new()
 	setup.mode = RaceSetup.Mode.CAREER
 	setup.track_file = "res://data/tracks/%s.json" % stop["track"]
-	setup.rivals = RaceSetup.load_pack()
+	setup.rivals = RaceSetup.load_pack(setup.track_file)
 	setup.skill = float(stop["skill"]) + SKILL_PER_TOUR * (int(Progress.tour["number"]) - 1)
 	setup.rival_level = mini(int(stop["rival_level"]) + int(data()["level_per_tour"]) * (int(Progress.tour["number"]) - 1), Upgrades.max_level())
 	setup.title = stop["title"]
@@ -96,7 +96,7 @@ static func standings() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var points: Dictionary = Progress.tour["points"]
 	rows.append({"id": "player", "name": "YOU", "color": Progress.paint, "is_player": true, "points": int(points.get("player", 0))})
-	for who: RivalConfig in RaceSetup.load_pack():
+	for who: RivalConfig in RaceSetup.load_pack(""):
 		rows.append({"id": str(who.id), "name": who.display_name, "color": who.paint_color, "is_player": false, "points": int(points.get(str(who.id), 0))})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["points"] != b["points"]:

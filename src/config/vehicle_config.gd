@@ -14,8 +14,10 @@ enum VehicleClass { RALLY_CAR, DUNE_BUGGY, MOTORCYCLE, ATV, MONSTER_TRUCK, OFFRO
 @export var model_yaw_offset_deg: float = 0.0
 ## Read wheel pivot positions from the model instead of the axle data.
 @export var use_model_wheel_pivots: bool = false
-## Built-in body shape: buggy, rally, truck or baja. Looks only.
+## A row of data/vehicles/classes.json or an uploaded model.
 @export var body: StringName = &"buggy"
+## Size of the built-in bodywork.
+@export var art_scale: float = 1.0
 @export var race_number: int = 7
 @export var paint_color: Color = Color(1.0, 0.36, 0.05)
 @export var trim_color: Color = Color(0.06, 0.07, 0.08)
@@ -33,6 +35,24 @@ enum VehicleClass { RALLY_CAR, DUNE_BUGGY, MOTORCYCLE, ATV, MONSTER_TRUCK, OFFRO
 @export var wheel_guard_height: float = -0.04
 @export var chassis_friction: float = 0.35
 @export var chassis_bounce: float = 0.12
+## Bow wave in water: small vehicles push less of it aside.
+@export var water_drag_scale: float = 1.0
+## How hard this vehicle flattens lighter ones it drives over.
+@export var crush_power: float = 1.0
+
+@export_group("Presentation")
+## Size of the boost flames.
+@export var flame_scale: float = 1.0
+## Chase camera distance and height.
+@export var camera_scale: float = 1.0
+@export var engine_pitch: float = 1.0
+
+@export_group("Rivals")
+## Corner speed of a computer driver in this vehicle, on top of what its tires allow.
+@export var ai_pace: float = 1.0
+@export var half_width: float = 1.1
+## Too big to squeeze through shortcuts.
+@export var ai_uses_shortcuts: bool = true
 
 @export_group("Sockets")
 @export var socket_exhaust: Vector3 = Vector3(0.32, 0.32, 2.0)
@@ -49,6 +69,8 @@ enum VehicleClass { RALLY_CAR, DUNE_BUGGY, MOTORCYCLE, ATV, MONSTER_TRUCK, OFFRO
 @export var landing: LandingConfig
 @export var heat: HeatBoostConfig
 @export var damage: DamageConfig
+## Two-wheelers only.
+@export var balance: BalanceConfig
 
 
 ## Returns human-readable problems; empty means the config is usable.

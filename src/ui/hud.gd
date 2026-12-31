@@ -96,6 +96,10 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 	vehicle.exploded.connect(func(_origin: Vector3) -> void: announce("ENGINE BLOWN", "", RED, 2.0))
 	vehicle.blasted.connect(func(_closeness: float) -> void: announce("HIT BY A BLAST", "", ORANGE, 1.4))
 	vehicle.crashed.connect(func(cause: String) -> void: announce(cause, "", RED, 1.8))
+	vehicle.flattened.connect(func(other: VehicleController) -> void:
+		for who: RacerProgress in race.racers:
+			if who.vehicle == other:
+				announce("FLATTENED", "%s   COOL AIR  -%d%% HEAT" % [who.display_name.to_upper(), roundi(vehicle.config.heat.crush_heat_dump * 100.0)], YELLOW, 2.0))
 	vehicle.landed.connect(_on_landed)
 	vehicle.stunt_completed.connect(func(_flips: Vector3i, text: String) -> void:
 		if judge == null:

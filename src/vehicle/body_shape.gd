@@ -164,7 +164,7 @@ func stations() -> PackedFloat32Array:
 		cuts.append(lerpf(nose, tail, i / 14.0))
 	for axle: float in axles:
 		for i: int in 13:
-			cuts.append(axle - arch_radius * cos(PI * i / 12.0) * 0.999)
+			cuts.append(clampf(axle - arch_radius * cos(PI * i / 12.0) * 0.999, nose, tail))
 	return _tidy(cuts)
 
 

@@ -39,3 +39,5 @@ extends Resource
 
 @export_group("Stunts")
 @export var stunt_heat_dump: float = 0.22
+## The same for driving over somebody.
+@export var crush_heat_dump: float = 0.15

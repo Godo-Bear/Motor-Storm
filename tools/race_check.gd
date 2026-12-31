@@ -13,7 +13,7 @@ func _run() -> void:
 	var setup: RaceSetup = RaceSetup.new()
 	setup.track_file = "res://data/tracks/%s.json" % arguments[0]
 	setup.laps = int(arguments[1]) if arguments.size() > 1 else 1
-	setup.rivals = RaceSetup.load_pack()
+	setup.rivals = RaceSetup.load_pack(setup.track_file)
 	var game: RaceGame = (load("res://scenes/race.tscn") as PackedScene).instantiate()
 	game.setup = setup
 	var before: int = Time.get_ticks_msec()
