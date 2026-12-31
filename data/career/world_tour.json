@@ -2,13 +2,14 @@
   "name": "World Tour",
   "points": [15, 12, 10, 8, 6, 4],
   "qualify_place": 3,
+  "level_per_tour": 2,
   "stops": [
-    {"id": "rustback", "track": "milestone1", "place": "MOAB", "country": "UTAH, USA", "lat": 38.6, "lon": -109.5, "title": "RUSTBACK OPENER", "blurb": "Red rock, a river to cool off in and a gap between the boulders for the brave.", "skill": 0.94},
-    {"id": "amazon", "track": "amazon_mudline", "place": "MANAUS", "country": "BRAZIL", "lat": -3.1, "lon": -60.0, "title": "AMAZON MUDLINE", "blurb": "Slick clay and two river crossings. Every ford is a free cooldown.", "skill": 0.96},
-    {"id": "erg", "track": "erg_chebbi", "place": "MERZOUGA", "country": "MOROCCO", "lat": 31.1, "lon": -4.0, "title": "ERG CHEBBI DUNES", "blurb": "The heat never lets up. The oasis is the only water for miles.", "skill": 0.98},
-    {"id": "lofoten", "track": "lofoten_climb", "place": "SVOLVAER", "country": "NORWAY", "lat": 68.2, "lon": 14.6, "title": "LOFOTEN CLIMB", "blurb": "Up through the pines, over the summit, and a fast drop back to the lake.", "skill": 1.0},
-    {"id": "niseko", "track": "niseko_whiteout", "place": "NISEKO", "country": "JAPAN", "lat": 42.9, "lon": 140.7, "title": "NISEKO WHITEOUT", "blurb": "Cold air keeps engines happy. The frozen lake keeps nobody happy.", "skill": 1.02},
-    {"id": "kalgoorlie", "track": "kalgoorlie_superpit", "place": "KALGOORLIE", "country": "AUSTRALIA", "lat": -30.7, "lon": 121.5, "title": "KALGOORLIE SUPERPIT", "blurb": "Down the haul road into a mine and all the way back out again.", "skill": 1.04},
-    {"id": "finale", "track": "rustback_after_dark", "place": "MOAB", "country": "UTAH, USA", "lat": 38.6, "lon": 250.5, "title": "RUSTBACK AFTER DARK", "blurb": "Back where it started: four laps at sundown, headlights on, title on the line.", "skill": 1.06}
+    {"id": "rustback", "track": "milestone1", "place": "MOAB", "country": "UTAH, USA", "lat": 38.6, "lon": -109.5, "title": "RUSTBACK OPENER", "blurb": "Red rock, a river to cool off in and a gap between the boulders for the brave.", "skill": 0.94, "rival_level": 0},
+    {"id": "amazon", "track": "amazon_mudline", "place": "MANAUS", "country": "BRAZIL", "lat": -3.1, "lon": -60.0, "title": "AMAZON MUDLINE", "blurb": "Slick clay and two river crossings. Every ford is a free cooldown.", "skill": 0.96, "rival_level": 0},
+    {"id": "erg", "track": "erg_chebbi", "place": "MERZOUGA", "country": "MOROCCO", "lat": 31.1, "lon": -4.0, "title": "ERG CHEBBI DUNES", "blurb": "The heat never lets up. The oasis is the only water for miles.", "skill": 0.98, "rival_level": 1},
+    {"id": "lofoten", "track": "lofoten_climb", "place": "SVOLVAER", "country": "NORWAY", "lat": 68.2, "lon": 14.6, "title": "LOFOTEN CLIMB", "blurb": "Up through the pines, over the summit, and a fast drop back to the lake.", "skill": 1.0, "rival_level": 1},
+    {"id": "niseko", "track": "niseko_whiteout", "place": "NISEKO", "country": "JAPAN", "lat": 42.9, "lon": 140.7, "title": "NISEKO WHITEOUT", "blurb": "Cold air keeps engines happy. The frozen lake keeps nobody happy.", "skill": 1.02, "rival_level": 1},
+    {"id": "kalgoorlie", "track": "kalgoorlie_superpit", "place": "KALGOORLIE", "country": "AUSTRALIA", "lat": -30.7, "lon": 121.5, "title": "KALGOORLIE SUPERPIT", "blurb": "Down the haul road into a mine and all the way back out again.", "skill": 1.04, "rival_level": 2},
+    {"id": "finale", "track": "rustback_after_dark", "place": "MOAB", "country": "UTAH, USA", "lat": 38.6, "lon": 250.5, "title": "RUSTBACK AFTER DARK", "blurb": "Back where it started: four laps at sundown, headlights on, title on the line.", "skill": 1.06, "rival_level": 2}
   ]
 }

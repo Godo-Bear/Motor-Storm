@@ -13,6 +13,8 @@ extends Node
 ## Shared with particle systems created later.
 static var particle_ratio: float = 1.0
 
+## Split-screen halves, which follow the same settings as the main view.
+var views: Array[Viewport] = []
 var level: int = 0
 var _scale: float = 1.0
 var _window: float = 0.0
@@ -68,6 +70,10 @@ func _update_scale() -> void:
 	# The compatibility renderer tonemaps differently at exactly 1.0, which shifts every colour.
 	var ceiling: float = 0.99 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0
 	get_viewport().scaling_3d_scale = minf(clampf(profiles[level].max_lines / lines, 0.3, 1.0) * _scale, ceiling)
+	for view: Viewport in views:
+		view.msaa_3d = profiles[level].msaa
+		# These are sized in menu units, whatever the window's real resolution is.
+		view.scaling_3d_scale = minf(clampf(profiles[level].max_lines / maxf(get_viewport().get_visible_rect().size.y, 1.0), 0.3, 1.0) * _scale, ceiling)
 
 
 func _process(delta: float) -> void:

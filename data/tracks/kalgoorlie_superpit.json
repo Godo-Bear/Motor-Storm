@@ -79,5 +79,25 @@
   ],
   "boulders": [],
   "boulder_field": {"count": 60, "clearance": 4.0, "size": [0.9, 3.2]},
-  "flags": {"spacing": 38.0, "offset": 3.5}
+  "flags": {"spacing": 38.0, "offset": 3.5},
+  "evolution": {
+    "storm": {
+      "kind": "dust",
+      "title": "DUST STORM",
+      "detail": "HOLD YOUR LINE",
+      "from": 0.45,
+      "full": 0.85,
+      "grip": 0.96,
+      "wind": 1.1,
+      "wind_deg": 80
+    },
+    "blasts": [
+      {
+        "at": 0.32,
+        "title": "TAILINGS POND",
+        "detour": 0,
+        "rocks": [[64.5, 89.8, 2.4], [68.5, 87.8, 2.6], [72, 86, 2.6], [75.5, 84.2, 2.4]]
+      }
+    ]
+  }
 }

@@ -13,6 +13,12 @@ static var records: Dictionary = {}
 static var tutorial_done: bool = false
 static var tours_won: int = 0
 static var saved_at: float = 0.0
+static var credits: int = 0
+## Lifetime winnings: tells which of two saves got further.
+static var earned: int = 0
+static var upgrades: Dictionary = {}
+## Stunt event id -> {"medal": 0..3, "score": best}.
+static var stunts: Dictionary = {}
 ## Called after each save with the serialised progress.
 static var on_saved: Callable = Callable()
 
@@ -31,6 +37,10 @@ static func reset() -> void:
 	tutorial_done = false
 	tours_won = 0
 	saved_at = 0.0
+	credits = 0
+	earned = 0
+	upgrades = {}
+	stunts = {}
 
 
 static func new_tour(number: int) -> Dictionary:
@@ -65,7 +75,8 @@ static func _write(text: String) -> void:
 
 static func serialise() -> String:
 	return JSON.stringify({"version": VERSION, "saved_at": saved_at, "tour": tour, "body": str(body), "paint": paint.to_html(false),
-		"records": records, "tutorial_done": tutorial_done, "tours_won": tours_won})
+		"records": records, "tutorial_done": tutorial_done, "tours_won": tours_won,
+		"credits": credits, "earned": earned, "upgrades": upgrades, "stunts": stunts})
 
 
 ## Replaces the current progress. Ignores anything malformed. Returns false if nothing was usable.
@@ -83,7 +94,40 @@ static func apply(text: String) -> bool:
 	tutorial_done = data.get("tutorial_done") == true
 	tours_won = maxi(int(_number(data.get("tours_won"))), 0)
 	saved_at = _number(data.get("saved_at"))
+	credits = maxi(int(_number(data.get("credits"))), 0)
+	earned = maxi(int(_number(data.get("earned"))), credits)
+	upgrades = Upgrades.clean(data.get("upgrades"))
+	stunts = _clean_stunts(data.get("stunts"))
 	return true
+
+
+static func _clean_stunts(value: Variant) -> Dictionary:
+	var clean: Dictionary = {}
+	if value is Dictionary:
+		for id: String in value:
+			var row: Variant = value[id]
+			if row is Dictionary:
+				clean[id] = {"medal": clampi(int(_number(row.get("medal"))), 0, 3), "score": maxi(int(_number(row.get("score"))), 0)}
+	return clean
+
+
+static func upgrade_level(id: String) -> int:
+	return int(upgrades.get(id, 0))
+
+
+static func stunt_medal(id: String) -> int:
+	return int(stunts[id]["medal"]) if stunts.has(id) else 0
+
+
+static func stunt_score(id: String) -> int:
+	return int(stunts[id]["score"]) if stunts.has(id) else 0
+
+
+## Keeps the best medal and score. Returns true for a new high score.
+static func offer_stunt(id: String, medal: int, score: int) -> bool:
+	var is_record: bool = score > stunt_score(id)
+	stunts[id] = {"medal": maxi(medal, stunt_medal(id)), "score": maxi(score, stunt_score(id))}
+	return is_record
 
 
 static func _number(value: Variant) -> float:
@@ -110,7 +154,8 @@ static func _clean_tour(value: Variant) -> Dictionary:
 
 ## Combines another save with this one, keeping whichever got further. Used on sign-in.
 static func merge(text: String) -> void:
-	var mine: Dictionary = {"tour": tour, "records": records, "tutorial_done": tutorial_done, "tours_won": tours_won, "saved_at": saved_at, "body": body, "paint": paint}
+	var mine: Dictionary = {"tour": tour, "records": records, "tutorial_done": tutorial_done, "tours_won": tours_won, "saved_at": saved_at, "body": body, "paint": paint,
+		"credits": credits, "earned": earned, "upgrades": upgrades, "stunts": stunts}
 	if not apply(text):
 		return
 	if tour_rank(mine["tour"]) > tour_rank(tour):
@@ -119,6 +164,13 @@ static func merge(text: String) -> void:
 		body = mine["body"]
 		paint = mine["paint"]
 		saved_at = mine["saved_at"]
+	# Money and parts belong together, so they always come from the same save.
+	if (mine["earned"] as int) > earned or (mine["earned"] == earned and (mine["credits"] as int) < credits):
+		credits = mine["credits"]
+		earned = mine["earned"]
+		upgrades = mine["upgrades"]
+	for id: String in mine["stunts"]:
+		offer_stunt(id, int(mine["stunts"][id]["medal"]), int(mine["stunts"][id]["score"]))
 	tutorial_done = tutorial_done or mine["tutorial_done"]
 	tours_won = maxi(tours_won, mine["tours_won"])
 	for track: String in mine["records"]:

@@ -66,5 +66,18 @@
   ],
   "boulders": [],
   "boulder_field": {"count": 70, "clearance": 4.0, "size": [0.8, 3.0]},
-  "flags": {"spacing": 38.0, "offset": 3.5}
+  "flags": {"spacing": 38.0, "offset": 3.5},
+  "evolution": {
+    "storm": {
+      "kind": "rain",
+      "title": "ATLANTIC STORM",
+      "detail": "WET ROCK AND A STRONG CROSSWIND",
+      "from": 0.35,
+      "full": 0.8,
+      "grip": 0.91,
+      "wind": 1.1,
+      "wind_deg": 100
+    },
+    "flood": 0.2
+  }
 }

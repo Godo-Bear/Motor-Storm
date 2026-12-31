@@ -27,15 +27,19 @@ const WRECK_SKIP_TIME: float = 0.7
 
 @export var config: VehicleConfig
 @export var input_provider: InputProvider
-## Physics ticks per simulation step. 1 = 120 Hz for the player, 2 = 60 Hz for rivals. Forces hold
-## steady between steps, so the solver and tuning are identical either way.
 ## Rivals: one ray per wheel, fewer solver steps and lighter art.
 @export var is_light: bool = false
+## Physics ticks per simulation step. 1 = 120 Hz for the player, 2 = 60 Hz for rivals. Forces hold
+## steady between steps, so the solver and tuning are identical either way.
 @export_range(1, 2) var simulation_interval: int = 1
 ## Tick offset that spreads a field of rivals over different frames.
 @export var simulation_phase: int = 0
 
 var sampler: TerrainSurfaceSampler
+## Set for cars driven on another machine: they follow reports instead of simulating.
+var puppet: NetPuppet
+## Counts restarts and respawns.
+var lives: int = 0
 var controls_enabled: bool = true
 var phase: Phase = Phase.DRIVING
 var phase_time: float = 0.0
@@ -57,6 +61,8 @@ var current_water: WaterZone
 var water_depth: float = 0.0
 var ground_normal: Vector3 = Vector3.UP
 var chassis_touching: bool = false
+## Last thing the chassis touched.
+var contact_collider: Object
 
 var _force_sum: Vector3 = Vector3.ZERO
 var _torque_sum: Vector3 = Vector3.ZERO
@@ -65,8 +71,6 @@ var _step_delta: float = 0.0
 var _touch_latch: bool = false
 var _previous_velocity: Vector3 = Vector3.ZERO
 var _contact_point: Vector3
-## Last thing the chassis touched.
-var contact_collider: Object
 var _contact_normal: Vector3 = Vector3.UP
 var _instability: float = 0.0
 var _protection: float = 0.0
@@ -205,6 +209,9 @@ func explode() -> void:
 func _physics_process(delta: float) -> void:
 	if sampler == null:
 		return
+	if puppet != null:
+		_step_puppet(delta)
+		return
 	tick += 1
 	_step_delta += delta
 	_touch_latch = _touch_latch or chassis_touching
@@ -246,6 +253,64 @@ func _physics_process(delta: float) -> void:
 	constant_torque = _torque_sum
 	_previous_velocity = linear_velocity
 	assets.update_wheels(suspension.wheels)
+
+
+func _step_puppet(delta: float) -> void:
+	gravity_scale = 0.0
+	constant_force = Vector3.ZERO
+	constant_torque = Vector3.ZERO
+	_center = to_global(center_of_mass)
+	phase_time += delta
+	puppet.step(self, delta)
+
+
+## Wheels, sound and flames of a car simulated elsewhere.
+func show_running(steer_angle: float, rpm: float, heat: float, boosting: bool, delta: float) -> void:
+	suspension.step(self, sampler, delta)
+	_force_sum = Vector3.ZERO
+	_torque_sum = Vector3.ZERO
+	_update_surroundings()
+	air.is_airborne = suspension.grounded_count == 0
+	powertrain.rpm = rpm
+	heat_system.heat = heat
+	heat_system.boosting = boosting and not is_wrecked()
+	var pace: float = forward_speed()
+	for wheel: WheelState in suspension.wheels:
+		wheel.steer_angle = steer_angle if wheel.axle_index == 0 else 0.0
+		wheel.angular_velocity = pace / wheel.axle.wheel_radius
+		wheel.spin_angle = wrapf(wheel.spin_angle + wheel.angular_velocity * delta, 0.0, TAU)
+	assets.update_wheels(suspension.wheels)
+
+
+func show_wrecked(how: Phase) -> void:
+	_enter_wreck(how)
+	_detach_parts(99 if how == Phase.EXPLODED else 2)
+	if how == Phase.EXPLODED:
+		assets.set_scorched(true)
+		exploded.emit(assets.socket(&"Socket_Engine_Heat").global_position)
+	else:
+		crashed.emit("WRECKED")
+
+
+func show_restored(where: Transform3D, with_signal: bool) -> void:
+	phase = Phase.DRIVING
+	phase_time = 0.0
+	linear_damp = 0.0
+	angular_damp = 0.0
+	assets.set_scorched(false)
+	assets.restore_parts()
+	global_transform = where
+	reset_physics_interpolation()
+	if with_signal:
+		respawned.emit()
+
+
+## Hands a puppet back to the local simulation, keeping its speed and place.
+func release_puppet() -> void:
+	puppet = null
+	gravity_scale = config.gravity_scale
+	_previous_velocity = linear_velocity
+	_step_delta = 0.0
 
 
 func _step_driving(input: InputFrame, delta: float) -> void:
@@ -341,6 +406,7 @@ func _apply_body_forces() -> void:
 	var center: Vector3 = _center
 	if speed > 0.1:
 		push(-linear_velocity * speed * HALF_AIR_DENSITY * config.drag_area, center)
+	push(sampler.wind * mass, center)
 	if suspension.grounded_count > 0 and not is_wrecked():
 		push(-global_transform.basis.y * speed * speed * config.downforce, center)
 	if current_water != null:
@@ -488,7 +554,7 @@ func _find_respawn_point() -> Transform3D:
 			continue
 		var where: Transform3D = candidate["transform"]
 		if _is_clear(where):
-			return sampler.settle_on_ground(where, _ride_height())
+			return sampler.settle_on_ground(where, ride_height())
 	return _spawn
 
 
@@ -503,7 +569,7 @@ func _is_clear(where: Transform3D) -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
-func _ride_height() -> float:
+func ride_height() -> float:
 	var axle: AxleConfig = config.axles[0]
 	return axle.rest_length + axle.wheel_radius - axle.mount.y
 
@@ -515,6 +581,7 @@ func _restore(where: Transform3D, speed: float, heat: float) -> void:
 	angular_damp = 0.0
 	_instability = 0.0
 	_protection = config.damage.respawn_protection
+	lives += 1
 	powertrain.reset()
 	steering.reset()
 	air.reset()

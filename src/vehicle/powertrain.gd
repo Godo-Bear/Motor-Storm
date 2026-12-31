@@ -135,6 +135,7 @@ func _step_wheel(body: VehicleController, wheel: WheelState, input: InputFrame, 
 	var grip: float = 0.0
 	if wheel.grounded:
 		grip = wheel.surface.grip * tire.surface_grip_overrides.get(wheel.surface.id, 1.0) * axle.grip_scale * grip_scale
+		grip *= (1.0 + wheel.surface.rut_grip * wheel.wear) * body.sampler.weather_grip
 	var lateral_scale: float = axle.handbrake_grip if input.handbrake else 1.0
 
 	# Traction assist eases torque off instead of letting the tire fall down the far side of its curve.
@@ -179,7 +180,7 @@ func _step_wheel(body: VehicleController, wheel: WheelState, input: InputFrame, 
 	wheel.slip_magnitude = Vector2(wheel.slip_ratio / tire.peak_slip_ratio, wheel.slip_angle / deg_to_rad(tire.peak_slip_angle_deg)).length()
 	wheel.slide_speed = Vector2(omega * radius - speed_long, speed_lat).length()
 
-	var resistance: float = wheel.load * (wheel.surface.rolling_resistance + tire.rolling_resistance)
+	var resistance: float = wheel.load * (wheel.surface.rolling_resistance + wheel.surface.rut_drag * wheel.wear + tire.rolling_resistance)
 	resistance += wheel.surface.viscous_drag * absf(speed_long) * wheel.load / tire.reference_load
 	resistance = minf(resistance, absf(speed_long) * share_mass / delta)
 	var body_up: Vector3 = body.global_transform.basis.y

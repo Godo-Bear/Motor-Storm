@@ -1,0 +1,298 @@
+{
+ "name": "Canyon Stunt Park",
+ "seed": 911,
+ "cell_size": 1.6,
+ "cells": 192,
+ "biome": "red_rock",
+ "laps": 3,
+ "route_columns": [
+  "x",
+  "z",
+  "height",
+  "half_width",
+  "bank_deg"
+ ],
+ "route": [
+  [
+   -104,
+   40,
+   0.4,
+   12,
+   0
+  ],
+  [
+   -104,
+   -10,
+   0.4,
+   12,
+   0
+  ],
+  [
+   -100,
+   -62,
+   0.4,
+   12,
+   5
+  ],
+  [
+   -64,
+   -100,
+   0.4,
+   12,
+   5
+  ],
+  [
+   -10,
+   -104,
+   0.4,
+   12,
+   0
+  ],
+  [
+   46,
+   -103,
+   0.4,
+   12,
+   0
+  ],
+  [
+   94,
+   -74,
+   0.4,
+   12,
+   5
+  ],
+  [
+   104,
+   -20,
+   0.4,
+   12,
+   0
+  ],
+  [
+   103,
+   36,
+   0.4,
+   12,
+   0
+  ],
+  [
+   80,
+   86,
+   0.4,
+   12,
+   5
+  ],
+  [
+   26,
+   104,
+   0.4,
+   12,
+   0
+  ],
+  [
+   -30,
+   104,
+   0.4,
+   12,
+   0
+  ],
+  [
+   -80,
+   84,
+   0.4,
+   12,
+   5
+  ]
+ ],
+ "road_shoulder": 13.0,
+ "natural": {
+  "dune_height": 0.8,
+  "dune_frequency": 0.012,
+  "detail_height": 0.12,
+  "detail_frequency": 0.05,
+  "calm_distance": 30.0
+ },
+ "road_bumps": {
+  "height": 0.05,
+  "frequency": 0.11
+ },
+ "boundary": {
+  "start": 126.0,
+  "wobble": 5.0,
+  "rise": 26.0,
+  "span": 18.0
+ },
+ "out_of_bounds": {
+  "limit": 146.0,
+  "grace_time": 3.0
+ },
+ "water": [],
+ "gates": [
+  {
+   "name": "START / FINISH",
+   "near": [
+    -104,
+    20
+   ],
+   "half_width": 26,
+   "style": "arch"
+  },
+  {
+   "name": "NORTH RAMPS",
+   "near": [
+    0,
+    -104
+   ],
+   "half_width": 30,
+   "style": "pylons"
+  },
+  {
+   "name": "EAST WALL",
+   "near": [
+    104,
+    8
+   ],
+   "half_width": 30,
+   "style": "pylons"
+  },
+  {
+   "name": "SOUTH RAMPS",
+   "near": [
+    0,
+    104
+   ],
+   "half_width": 30,
+   "style": "pylons"
+  }
+ ],
+ "spawn": {
+  "near": [
+   -104,
+   20
+  ],
+  "shift": -14
+ },
+ "boulders": [],
+ "detours": [],
+ "flags": {
+  "spacing": 26.0,
+  "offset": 3.5
+ },
+ "scatter_density": 0.35,
+ "stamps": [
+  {
+   "type": "kicker",
+   "x": -52,
+   "z": -32,
+   "heading_deg": 90,
+   "length": 28,
+   "width": 18,
+   "height": 6,
+   "exponent": 1.7,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "kicker",
+   "x": 4.0,
+   "z": -32.0,
+   "heading_deg": 270,
+   "length": 32,
+   "width": 24,
+   "height": 5,
+   "exponent": 1.15,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "kicker",
+   "x": 46,
+   "z": 2,
+   "heading_deg": 270,
+   "length": 28,
+   "width": 18,
+   "height": 6,
+   "exponent": 1.7,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "kicker",
+   "x": -10.0,
+   "z": 2.0,
+   "heading_deg": 90,
+   "length": 32,
+   "width": 24,
+   "height": 5,
+   "exponent": 1.15,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "kicker",
+   "x": -52,
+   "z": 38,
+   "heading_deg": 90,
+   "length": 24,
+   "width": 18,
+   "height": 4.6,
+   "exponent": 1.7,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "kicker",
+   "x": -6.0,
+   "z": 38.0,
+   "heading_deg": 270,
+   "length": 28,
+   "width": 24,
+   "height": 4,
+   "exponent": 1.15,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "kicker",
+   "near": [
+    -40,
+    -104
+   ],
+   "length": 20,
+   "width": 20,
+   "height": 3.4,
+   "exponent": 1.7,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "kicker",
+   "near": [
+    104,
+    -34
+   ],
+   "length": 20,
+   "width": 20,
+   "height": 3.6,
+   "exponent": 1.7,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "kicker",
+   "near": [
+    40,
+    104
+   ],
+   "length": 20,
+   "width": 20,
+   "height": 3.4,
+   "exponent": 1.7,
+   "surface": "packed_dirt"
+  },
+  {
+   "type": "side_slope",
+   "x": 0,
+   "z": -72,
+   "heading_deg": 90,
+   "length": 44,
+   "width": 12,
+   "height": 5.0,
+   "edge": 7,
+   "surface": "rock"
+  }
+ ]
+}

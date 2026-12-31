@@ -17,6 +17,8 @@ var contact_normal: Vector3 = Vector3.UP
 var collider: Object
 var surface: SurfaceType
 var water: WaterZone
+## How worn the ground under this wheel is, 0..1.
+var wear: float = 0.0
 var water_depth: float = 0.0
 
 var strut_length: float = 0.0

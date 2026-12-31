@@ -381,6 +381,7 @@ func test_full_lap_on_the_main_route() -> void:
 
 
 func test_rock_gap_is_a_legal_faster_line() -> void:
+	game.evolution.open_all()
 	var times: PackedFloat32Array = PackedFloat32Array()
 	for use_gap: bool in [false, true]:
 		await place(136, -9, 190, 24.0)
@@ -410,6 +411,8 @@ func test_map_edge_recovers_the_car() -> void:
 func test_simulation_is_deterministic() -> void:
 	var results: Array[Vector3] = []
 	for attempt: int in 2:
+		# Ruts from the first run would change the second.
+		game.evolution.reset()
 		await place(-126, -40, 5, 24.0)
 		var base: int = car.tick
 		drive(func(tick: int, _vehicle: VehicleController, frame: InputFrame) -> void:

@@ -73,5 +73,26 @@
   "detours": [
     { "kind": "shortcut", "points": [[122, 10], [99, 35], [72, 60.5], [42, 92], [4, 130]] }
   ],
-  "flags": { "spacing": 34.0, "offset": 3.5 }
+  "flags": { "spacing": 34.0, "offset": 3.5 },
+  "evolution": {
+    "storm": {
+      "kind": "rain",
+      "title": "THUNDERSTORM",
+      "detail": "SLICK DIRT, COOL ENGINES",
+      "from": 0.38,
+      "full": 0.8,
+      "grip": 0.9,
+      "wind": 0.5,
+      "wind_deg": 60
+    },
+    "flood": 0.28,
+    "blasts": [
+      {
+        "at": 0.3,
+        "title": "ROCK GAP",
+        "detour": 0,
+        "rocks": [[68, 56.5, 2.5], [72, 60.5, 2.8], [76, 64.5, 2.5]]
+      }
+    ]
+  }
 }

@@ -57,8 +57,7 @@ static func make_setup() -> RaceSetup:
 	setup.track_file = "res://data/tracks/%s.json" % stop["track"]
 	setup.rivals = RaceSetup.load_pack()
 	setup.skill = float(stop["skill"]) + SKILL_PER_TOUR * (int(Progress.tour["number"]) - 1)
-	setup.player_body = Progress.body
-	setup.player_paint = Progress.paint
+	setup.rival_level = mini(int(stop["rival_level"]) + int(data()["level_per_tour"]) * (int(Progress.tour["number"]) - 1), Upgrades.max_level())
 	setup.title = stop["title"]
 	return setup
 

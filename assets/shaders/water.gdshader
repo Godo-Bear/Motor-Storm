@@ -5,6 +5,7 @@ render_mode blend_mix, depth_draw_always, cull_disabled, specular_schlick_ggx;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 shallow : source_color = vec3(0.30, 0.36, 0.28);
 uniform vec3 deep : source_color = vec3(0.06, 0.20, 0.20);
+uniform float rise = 0.0;
 uniform vec2 flow = vec2(0.06, 0.012);
 
 varying vec3 world_pos;
@@ -23,7 +24,7 @@ void fragment() {
 	float hz = texture(noise_tex, a + vec2(0.0, STEP)).r + texture(noise_tex, b + vec2(0.0, STEP)).r * 0.6;
 	vec3 ripple = normalize(vec3(h - hx, 0.42, h - hz));
 	NORMAL = normalize((VIEW_MATRIX * vec4(ripple, 0.0)).xyz);
-	float depth = UV2.x;
+	float depth = UV2.x + rise;
 	float body = smoothstep(0.0, 1.1, depth);
 	float foam = smoothstep(0.17, 0.02, depth - 0.04 + (h - 0.8) * 0.3);
 	ALBEDO = mix(mix(shallow, deep, body), vec3(0.88, 0.83, 0.75), clamp(foam, 0.0, 1.0) * 0.65);

@@ -20,6 +20,10 @@ var state: State = State.IDLE
 var racers: Array[RacerProgress] = []
 var gates: Array[Dictionary] = []
 var lap_count: int = 3
+## Stunt sessions rank by points and have no gates to drive through.
+var by_score: bool = false
+## Race clock, for things that move with time.
+var elapsed: float = 0.0
 
 var _countdown: float = 0.0
 var _limit: float = INF
@@ -27,7 +31,6 @@ var _grace: float = 3.0
 var _route: TrackRoute
 var _gate_along: PackedFloat32Array = PackedFloat32Array()
 var _rank_timer: int = 0
-var _finishers: int = 0
 
 
 func setup(track: TrackBuilder) -> void:
@@ -45,19 +48,21 @@ func setup(track: TrackBuilder) -> void:
 
 func add_racer(vehicle: VehicleController) -> RacerProgress:
 	var racer: RacerProgress = RacerProgress.new(vehicle)
+	racer.order = racers.size()
 	racers.append(racer)
 	return racer
 
 
-func start(with_countdown: bool = true) -> void:
+## head_start shortens the countdown by the time the start signal spent travelling.
+func start(with_countdown: bool = true, head_start: float = 0.0) -> void:
 	for racer: RacerProgress in racers:
 		racer.reset()
 		racer.along = _route.closest_distance(racer.vehicle.global_position)
-	_finishers = 0
+	elapsed = 0.0
 	_rank()
 	if with_countdown:
 		state = State.COUNTDOWN
-		_countdown = countdown_seconds
+		_countdown = countdown_seconds - head_start
 		_set_controls(false)
 		countdown_changed.emit(countdown_seconds)
 	else:
@@ -85,6 +90,8 @@ func _physics_process(delta: float) -> void:
 			_go()
 		elif after != before:
 			countdown_changed.emit(after)
+	elif state == State.RACING:
+		elapsed += delta
 	for racer: RacerProgress in racers:
 		_update_racer(racer, delta)
 	_rank_timer += 1
@@ -101,10 +108,12 @@ func _update_racer(racer: RacerProgress, delta: float) -> void:
 	if racer.skip_segment:
 		racer.skip_segment = false
 		return
-	if state != State.RACING or racer.finished:
+	if state != State.RACING or racer.finished or racer.is_remote:
 		return
 	racer.lap_time += delta
 	racer.total_time += delta
+	if by_score:
+		return
 	if crosses_gate(gates[racer.next_gate], from, position):
 		_pass_gate(racer)
 
@@ -134,25 +143,73 @@ func _pass_gate(racer: RacerProgress) -> void:
 	racer.lap_time = 0.0
 	lap_completed.emit(racer, racer.last_lap, is_best)
 	if racer.lap >= lap_count:
-		racer.finished = true
-		_finishers += 1
-		racer.place = _finishers
-		race_finished.emit(racer, racer.vehicle.is_wrecked())
+		finish(racer)
 	else:
 		racer.lap += 1
 
 
-## Finished cars keep their place; the rest are ordered by gates passed, then distance to the next.
+func finish(racer: RacerProgress) -> void:
+	if racer.finished:
+		return
+	racer.finished = true
+	_rank()
+	race_finished.emit(racer, racer.vehicle.is_wrecked())
+
+
+## Progress reported by the machine that drives this car.
+func report_remote(racer: RacerProgress, gates_passed: int, points: int) -> void:
+	racer.score = points
+	if racer.finished or by_score or gates_passed <= racer.gates_passed:
+		return
+	racer.gates_passed = gates_passed
+	racer.next_gate = (1 + gates_passed) % gates.size()
+	racer.lap = mini(1 + gates_passed / gates.size(), lap_count)
+	racer.total_time = elapsed
+
+
+func finish_remote(racer: RacerProgress, time: float, best_lap: float, points: int) -> void:
+	racer.total_time = time
+	racer.best_lap = best_lap
+	racer.score = points
+	finish(racer)
+
+
+func remove_racer(racer: RacerProgress) -> void:
+	racers.erase(racer)
+	_rank()
+
+
+## Finished cars are ordered by time; the rest by gates passed, then distance to the next.
 func _rank() -> void:
 	for racer: RacerProgress in racers:
 		racer.along = _route.follow(racer.vehicle.global_position, racer.along)
-	var order: Array[RacerProgress] = racers.filter(func(r: RacerProgress) -> bool: return not r.finished)
+	var order: Array[RacerProgress] = racers.duplicate()
 	order.sort_custom(func(a: RacerProgress, b: RacerProgress) -> bool:
+		if by_score:
+			return a.score > b.score if a.score != b.score else a.order < b.order
+		if a.finished != b.finished:
+			return a.finished
+		if a.finished:
+			return a.total_time < b.total_time if a.total_time != b.total_time else a.order < b.order
 		if a.gates_passed != b.gates_passed:
 			return a.gates_passed > b.gates_passed
 		return distance_to_gate(a) < distance_to_gate(b))
 	for i: int in order.size():
-		order[i].place = _finishers + i + 1
+		order[i].place = i + 1
+
+
+## 0 at the start, 1 when the first car has finished.
+func leader_progress() -> float:
+	var best: float = 0.0
+	for racer: RacerProgress in racers:
+		var gate_gap: float = _route.distance_ahead(_gate_along[posmod(racer.next_gate - 1, gates.size())], _gate_along[racer.next_gate])
+		var part: float = clampf(1.0 - distance_to_gate(racer) / maxf(gate_gap, 1.0), 0.0, 0.99)
+		best = maxf(best, 1.0 if racer.finished else (racer.gates_passed + part) / (lap_count * gates.size()))
+	return best
+
+
+func last_gate_along(racer: RacerProgress) -> float:
+	return _gate_along[posmod(racer.next_gate - 1, gates.size())]
 
 
 func distance_to_gate(racer: RacerProgress) -> float:
@@ -174,13 +231,15 @@ func classification() -> Array[Dictionary]:
 	var total: float = lap_count * _route.length
 	for racer: RacerProgress in racers:
 		var time: float = racer.total_time
-		if not racer.finished:
+		if not racer.finished and not by_score:
 			var gates_left: int = lap_count * gates.size() - racer.gates_passed
 			var left: float = clampf((gates_left - 1) * _route.length / gates.size() + distance_to_gate(racer), 1.0, total)
 			time += left / maxf((total - left) / maxf(time, 1.0), 12.0)
 		rows.append({"id": racer.id, "name": racer.display_name, "color": racer.color, "is_player": racer.is_player,
-			"place": racer.place, "time": time, "best_lap": racer.best_lap, "finished": racer.finished})
+			"place": racer.place, "time": time, "best_lap": racer.best_lap, "finished": racer.finished, "score": racer.score})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["place"] < b["place"])
+	if by_score:
+		return rows
 	# An estimate may never undercut someone who placed ahead.
 	for i: int in range(1, rows.size()):
 		rows[i]["time"] = maxf(rows[i]["time"], (rows[i - 1]["time"] as float) + 0.2)

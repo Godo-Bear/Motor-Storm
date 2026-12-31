@@ -1,0 +1,14 @@
+{
+  "scoring": {
+    "air_per_second": 120, "minimum_air": 0.7,
+    "flip": 600, "roll": 500, "spin": 400, "repeat_bonus": 0.5, "mixed_bonus": 0.4,
+    "sketchy_scale": 0.5, "same_again_scale": 0.7,
+    "drift_per_second": 170, "drift_min_speed": 8.0, "drift_minimum": 80,
+    "combo_minimum": 150, "combo_time": 7.0, "max_multiplier": 5, "overtime": 4.0
+  },
+  "events": [
+    {"id": "canyon_jam", "track": "stunt_canyon", "title": "CANYON JAM", "note": "Big gaps in the infield. Pull back in the air for a backflip and let go to level out.", "seconds": 90, "targets": [2500, 7000, 15000]},
+    {"id": "dune_jam", "track": "stunt_dunes", "title": "DUNE JAM", "note": "Longer ramps and softer landings. Room for doubles.", "seconds": 90, "targets": [4000, 10000, 20000]},
+    {"id": "powder_jam", "track": "stunt_powder", "title": "POWDER JAM", "note": "An ice rink for drifting, ringed by the tallest kickers of the festival.", "seconds": 120, "targets": [6000, 15000, 30000]}
+  ]
+}

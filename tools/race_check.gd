@@ -21,7 +21,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	print("%s: built in %d ms, lap %d m" % [arguments[0], Time.get_ticks_msec() - before, game.track.route.length])
-	game.vehicle.input_provider = game._autopilot
+	game.vehicle.input_provider = game.autopilot()
 	var wrecks: Dictionary[StringName, PackedStringArray] = {}
 	for racer: RacerProgress in game.race.racers:
 		wrecks[racer.id] = PackedStringArray()

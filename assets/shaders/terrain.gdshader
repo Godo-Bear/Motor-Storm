@@ -20,6 +20,12 @@ uniform float cover = 0.0;
 uniform float strata = 1.0;
 uniform float bump = 1.0;
 uniform bool fine_ground = true;
+// Ruts dug by the cars, and rain.
+uniform sampler2D wear_tex : filter_linear, hint_default_black;
+uniform float wear_span = 409.6;
+uniform float wear_origin = 204.8;
+uniform float wetness = 0.0;
+uniform float snowfall = 0.0;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -99,7 +105,15 @@ void fragment() {
 		height_field = mix(height_field, 0.5 + crack * 0.15, glaze);
 	}
 
-	float wet = COLOR.b;
+	float wear = texture(wear_tex, (p + wear_origin) / wear_span).r * (1.0 - rock);
+	wear = smoothstep(0.04, 0.8, wear * (0.8 + 0.4 * grit));
+	color = mix(color, mix(mud_b, color * 0.55, 0.6), wear * 0.8);
+	height_field -= wear * 0.9;
+	color = mix(color, cover_color * (0.86 + 0.2 * fine), snowfall * smoothstep(0.55, 0.9, n.y) * (1.0 - wear) * 0.75);
+	float puddle = wetness * smoothstep(0.52, 0.34, mid * 0.6 + fine * 0.4 - wear * 0.25) * smoothstep(0.93, 0.99, n.y);
+	rough = mix(rough, 0.12, puddle);
+
+	float wet = max(COLOR.b, wetness * (0.55 + 0.45 * puddle));
 	color *= 1.0 - 0.5 * wet;
 	rough = mix(rough, 0.45, wet);
 

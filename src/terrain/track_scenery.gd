@@ -15,6 +15,10 @@ var _props: PropLibrary
 var _reserved: Array[PackedVector2Array] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _beams: Array[MeshInstance3D] = []
+var _water: Array[MeshInstance3D] = []
+var _water_rise: float = 0.0
+var _boulder_meshes: Array[Mesh] = []
+var _boulder_shapes: Array[PackedVector3Array] = []
 
 
 func build(track: TrackBuilder, with_visuals: bool = true) -> void:
@@ -68,17 +72,37 @@ func _build_boulders(with_visuals: bool) -> void:
 		forge.begin(rock_material)
 		shapes.append(forge.boulder(1.0, 11 + v * 7, Vector3(1.0, 0.78 + 0.12 * v, 0.9)))
 		meshes.append(forge.finish())
-	var body: StaticBody3D = _make_body("Boulders", &"rock")
+	_boulder_meshes = meshes
+	_boulder_shapes = shapes
+	_place_boulders(_make_body("Boulders", &"rock"), _boulder_rows(), with_visuals)
+
+
+## Rocks blocking a shortcut until TrackEvolution blows them up.
+func build_barrier(rows: Array, with_visuals: bool) -> StaticBody3D:
+	var body: StaticBody3D = _make_body("Barrier", &"rock")
+	_place_boulders(body, rows, with_visuals)
+	return body
+
+
+## Moves every water surface; the beds stay put, so shores creep outward.
+func set_water_rise(rise: float) -> void:
+	for sheet: MeshInstance3D in _water:
+		sheet.position.y = rise
+	water_material.set_shader_parameter(&"rise", rise)
+
+
+func _place_boulders(body: StaticBody3D, rows: Array, with_visuals: bool) -> void:
+	const VARIANTS: int = 4
 	var placed: Array[Array] = [[], [], [], []]
 	var index: int = 0
-	for row: Array in _boulder_rows():
+	for row: Array in rows:
 		var radius: float = row[2]
 		var variant: int = index % VARIANTS
 		var ground: float = _track.height_at(row[0], row[1])
 		var where: Transform3D = Transform3D(Basis(Vector3.UP, index * 2.4), Vector3(row[0], ground + radius * 0.3, row[1]))
 		var shape: ConvexPolygonShape3D = ConvexPolygonShape3D.new()
 		var points: PackedVector3Array = PackedVector3Array()
-		for point: Vector3 in shapes[variant]:
+		for point: Vector3 in _boulder_shapes[variant]:
 			points.append(point * radius)
 		shape.points = points
 		_add_collider(body, shape, where)
@@ -88,7 +112,8 @@ func _build_boulders(with_visuals: bool) -> void:
 		for v: int in VARIANTS:
 			var transforms: Array[Transform3D] = []
 			transforms.assign(placed[v])
-			_add_multimesh(meshes[v], transforms, PackedColorArray(), true)
+			if not transforms.is_empty():
+				_add_multimesh(_boulder_meshes[v], transforms, PackedColorArray(), true, body)
 
 
 ## Hand-placed rows plus "boulder_field": a count of random ones kept clear of the road.
@@ -142,7 +167,7 @@ func _add_collider(body: StaticBody3D, shape: Shape3D, where: Transform3D) -> vo
 	body.add_child(collision)
 
 
-func _add_multimesh(mesh: Mesh, transforms: Array[Transform3D], tints: PackedColorArray, shadow: bool) -> MultiMeshInstance3D:
+func _add_multimesh(mesh: Mesh, transforms: Array[Transform3D], tints: PackedColorArray, shadow: bool, parent: Node3D = self) -> MultiMeshInstance3D:
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = not tints.is_empty()
@@ -155,7 +180,7 @@ func _add_multimesh(mesh: Mesh, transforms: Array[Transform3D], tints: PackedCol
 	var instance: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	instance.multimesh = multi
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
+	parent.add_child(instance)
 	return instance
 
 
@@ -187,6 +212,8 @@ func _build_props(with_visuals: bool) -> void:
 
 func _build_water(zone: WaterZone) -> void:
 	const CELL: float = 1.6
+	# Ground the water may reach later in the race needs a surface from the start.
+	var margin: float = _track.data.get("evolution", {}).get("flood", 0.0)
 	var columns: int = ceili(zone.bounds.size.x / CELL)
 	var rows: int = ceili(zone.bounds.size.y / CELL)
 	var side: int = columns + 1
@@ -196,7 +223,7 @@ func _build_water(zone: WaterZone) -> void:
 			var x: float = zone.bounds.position.x + ix * CELL
 			var z: float = zone.bounds.position.y + iz * CELL
 			var depth: float = zone.surface_height - _track.height_at(x, z)
-			depths.append(depth if Geometry2D.is_point_in_polygon(Vector2(x, z), zone.polygon) else minf(depth, 0.0))
+			depths.append(depth if Geometry2D.is_point_in_polygon(Vector2(x, z), zone.polygon) else minf(depth, -margin))
 	var tool: SurfaceTool = SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Only cells with some water get geometry; vertices are shared between them.
@@ -204,7 +231,7 @@ func _build_water(zone: WaterZone) -> void:
 	for iz: int in rows:
 		for ix: int in columns:
 			var a: int = iz * side + ix
-			if maxf(maxf(depths[a], depths[a + 1]), maxf(depths[a + side], depths[a + side + 1])) <= 0.0:
+			if maxf(maxf(depths[a], depths[a + 1]), maxf(depths[a + side], depths[a + side + 1])) <= -margin:
 				continue
 			for corner: int in [a, a + 1, a + side, a + 1, a + side + 1, a + side]:
 				if not vertex_ids.has(corner):
@@ -221,6 +248,7 @@ func _build_water(zone: WaterZone) -> void:
 	water.material_override = water_material
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
+	_water.append(water)
 
 
 func _build_scatter(with_visuals: bool) -> void:

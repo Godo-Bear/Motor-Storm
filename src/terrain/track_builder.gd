@@ -14,6 +14,8 @@ var route: TrackRoute
 var sampler: TerrainSurfaceSampler
 var terrain_body: StaticBody3D
 var water_zones: Array[WaterZone] = []
+## Shortcuts that are blocked right now, by index in the track's "detours".
+var closed_detours: Dictionary[int, bool] = {}
 
 var _cells: int
 var _stride: int

@@ -119,7 +119,7 @@ func _cast(wheel: WheelState, body: VehicleController, space: PhysicsDirectSpace
 	wheel.contact_normal = best["normal"]
 	wheel.collider = best["collider"]
 	sampler.sample_wheel(wheel)
-	best_length += wheel.surface.sink_depth + _roughness(wheel)
+	best_length += wheel.surface.sink_depth + wheel.surface.rut_depth * wheel.wear + _roughness(wheel)
 	wheel.compression = maxf(axle.rest_length - best_length, 0.0)
 	wheel.strut_length = clampf(best_length, 0.0, axle.rest_length)
 

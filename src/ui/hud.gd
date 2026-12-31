@@ -21,6 +21,14 @@ var race: RaceManager
 var track: TrackBuilder
 ## Phones: gauges move out of the way of the thumb controls.
 var touch_layout: bool = false
+## Half-width view in split screen.
+var compact: bool = false
+## The camera this HUD belongs to.
+var view_camera: Camera3D
+## Set in stunt sessions, which show points instead of laps and gates.
+var judge: StuntJudge
+var _targets: Array = []
+var _shown_score: float = 0.0
 
 var _message: String = ""
 var _message_detail: String = ""
@@ -69,7 +77,8 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 	vehicle.crashed.connect(func(cause: String) -> void: announce(cause, "", RED, 1.8))
 	vehicle.landed.connect(_on_landed)
 	vehicle.stunt_completed.connect(func(_flips: Vector3i, text: String) -> void:
-		announce(text, "COOL AIR  -%d%% HEAT" % roundi(vehicle.config.heat.stunt_heat_dump * 100.0), YELLOW, 2.0))
+		if judge == null:
+			announce(text, "COOL AIR  -%d%% HEAT" % roundi(vehicle.config.heat.stunt_heat_dump * 100.0), YELLOW, 2.0))
 	race.countdown_changed.connect(func(seconds: int) -> void:
 		_countdown = seconds
 		_countdown_age = 0.0)
@@ -77,7 +86,7 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 		if who == racer:
 			announce("BEST LAP" if best else "LAP COMPLETE", format_time(time), GREEN if best else INK, 2.4))
 	race.race_finished.connect(func(who: RacerProgress, wrecked: bool) -> void:
-		if who == racer:
+		if who == racer and judge == null:
 			announce("EXPLODED ACROSS THE LINE" if wrecked else "FINISHED", _finish_detail(), YELLOW, 5.0))
 	race.gate_passed.connect(func(who: RacerProgress, index: int) -> void:
 		if who == racer and index != 0:
@@ -85,6 +94,15 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 	race.out_of_bounds_changed.connect(func(who: RacerProgress, seconds: float) -> void:
 		if who == racer:
 			_bounds_left = seconds)
+
+
+func show_stunts(scoring: StuntJudge, targets: Array) -> void:
+	judge = scoring
+	_targets = targets
+	judge.trick.connect(func(text: String, points: int, multiplier: int) -> void:
+		announce(text, "+%d" % points if multiplier < 2 else "+%d  x%d" % [points, multiplier], YELLOW if points >= 500 else INK, 1.6))
+	judge.lost.connect(func(_points: int) -> void: announce("COMBO LOST", "", RED, 1.6))
+	judge.time_up.connect(func() -> void: announce("TIME", "%d POINTS" % judge.score, YELLOW, 3.0))
 
 
 func _finish_detail() -> String:
@@ -122,6 +140,8 @@ static func format_time(seconds: float) -> String:
 
 
 func _on_landed(report: LandingReport) -> void:
+	if judge != null:
+		return
 	if report.grade == LandingReport.Grade.CLEAN and report.air_time >= vehicle.config.landing.clean_min_air_time and report.flips == Vector3i.ZERO:
 		announce("CLEAN LANDING", "%.1f s AIR" % report.air_time, GREEN, 1.2)
 	elif report.grade == LandingReport.Grade.SKETCHY:
@@ -159,8 +179,8 @@ func _update_guidance(delta: float) -> void:
 	if racer.place != _shown_place:
 		_shown_place = racer.place
 		_place_age = 0.0
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	if camera == null or race.state != RaceManager.State.RACING:
+	var camera: Camera3D = view_camera
+	if camera == null or judge != null or race.state != RaceManager.State.RACING:
 		_wrong_way = 0.0
 		return
 	var velocity: Vector3 = vehicle.linear_velocity
@@ -178,8 +198,11 @@ func _pulse() -> float:
 func _draw() -> void:
 	if vehicle == null:
 		return
-	_draw_lap_panel(Vector2(44, 36))
-	_draw_gate_hint(Vector2(size.x * 0.5, 40))
+	if judge != null:
+		_draw_stunt_panel(Vector2(44, 36))
+	else:
+		_draw_lap_panel(Vector2(44, 36))
+		_draw_gate_hint(Vector2(size.x * 0.5, 40))
 	_draw_place(Vector2(size.x - 52, 100))
 	_draw_dots()
 	if touch_layout:
@@ -231,6 +254,33 @@ func _draw_lap_panel(at: Vector2) -> void:
 	_text(at + Vector2(14, 104), "LAST %s     BEST %s" % [last, best], 19, DIM, HORIZONTAL_ALIGNMENT_LEFT, text_font)
 
 
+func _draw_stunt_panel(at: Vector2) -> void:
+	_shown_score = lerpf(_shown_score, judge.score, 0.3)
+	if absf(_shown_score - judge.score) < 5.0:
+		_shown_score = judge.score
+	_slab(Rect2(at, Vector2(330, 124)), PLATE)
+	_text(at + Vector2(32, 34), "SCORE", 30, ORANGE)
+	_text(at + Vector2(22, 92), str(roundi(_shown_score)), 66, INK)
+	if judge.multiplier > 1:
+		_text(at + Vector2(330, 90), "x%d" % judge.multiplier, 58, YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
+		var left: float = clampf(judge.combo_left / float(judge.rules["combo_time"]), 0.0, 1.0)
+		_slab(Rect2(at + Vector2(14, 104), Vector2(296.0 * left, 9)), YELLOW)
+	var rank: int = StuntJudge.medal_for(judge.score, {"targets": _targets})
+	if race.racers.size() < 2:
+		var next: String = "GOLD EARNED" if rank >= 3 else "%s AT %d" % [StuntEvents.MEDALS[rank + 1], int(_targets[rank])]
+		_text(at + Vector2(4, 156), next, 28, StuntEvents.MEDAL_COLORS[mini(rank + 1, 3)])
+	else:
+		var row: float = 158.0
+		for other: RacerProgress in race.racers:
+			_text(at + Vector2(4, row), "%s  %d" % [other.display_name, other.score], 26, INK if other == racer else other.color.lightened(0.35))
+			row += 30.0
+	# The clock sits where the arrow is in a race.
+	var hurry: bool = judge.is_running and judge.time_left < 10.0
+	_text(Vector2(size.x * 0.5, 100), "%d:%02d" % [ceili(judge.time_left) / 60, ceili(judge.time_left) % 60], 84, RED.lerp(INK, _pulse()) if hurry else INK, HORIZONTAL_ALIGNMENT_CENTER)
+	if judge.drift_points >= 40.0:
+		_text(Vector2(size.x * 0.5, size.y * 0.62), "DRIFT  %d" % (roundi(judge.drift_points / 10.0) * 10), 44, ORANGE, HORIZONTAL_ALIGNMENT_CENTER)
+
+
 func _draw_place(at: Vector2) -> void:
 	if race.racers.size() < 2:
 		return
@@ -244,7 +294,7 @@ func _draw_dots() -> void:
 		if other != racer:
 			draw_circle(_minimap.position + _minimap.to_map(other.vehicle.global_position), 6.0, Color(0.05, 0.04, 0.035))
 			draw_circle(_minimap.position + _minimap.to_map(other.vehicle.global_position), 4.5, other.color)
-	if race.state == RaceManager.State.RACING and not racer.finished:
+	if race.state == RaceManager.State.RACING and not racer.finished and judge == null:
 		var gate: Vector2 = _minimap.position + _minimap.to_map(race.gates[racer.next_gate]["center"])
 		draw_arc(gate, 8.0 + 2.0 * _pulse(), 0.0, TAU, 20, ORANGE, 2.5, true)
 	var me: Vector2 = _minimap.position + _minimap.to_map(vehicle.global_position)
@@ -382,6 +432,6 @@ func _draw_alerts() -> void:
 	var at: Vector2 = Vector2(size.x * 0.5, size.y * 0.72)
 	if vehicle.is_wrecked() and vehicle.phase_time > 0.7:
 		_text(at, "BACK IN %.1f" % vehicle.respawn_time_left(), 40, INK, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(at + Vector2(0, 32), "TAP RESET TO SKIP" if touch_layout else "R  RESPAWN NOW", 24, DIM, HORIZONTAL_ALIGNMENT_CENTER, text_font)
+		_text(at + Vector2(0, 32), "TAP RESET TO SKIP" if touch_layout else ("RESET TO SKIP" if compact else "R  RESPAWN NOW"), 24, DIM, HORIZONTAL_ALIGNMENT_CENTER, text_font)
 	elif _bounds_left > 0.0:
 		_text(at, "LEAVING THE FESTIVAL  %.1f" % _bounds_left, 44, RED.lerp(INK, _pulse()), HORIZONTAL_ALIGNMENT_CENTER)

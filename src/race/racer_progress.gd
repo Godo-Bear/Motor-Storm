@@ -15,6 +15,12 @@ var total_time: float = 0.0
 var last_lap: float = 0.0
 var best_lap: float = 0.0
 var finished: bool = false
+## Driven on another machine: its owner reports gates and times, nothing is counted here.
+var is_remote: bool = false
+## Grid order; settles ties so equal cars do not swap places back and forth.
+var order: int = 0
+## Stunt points.
+var score: int = 0
 var gates_passed: int = 0
 ## 1 = leading. Kept fresh by RaceManager.
 var place: int = 1
@@ -40,6 +46,7 @@ func reset() -> void:
 	last_lap = 0.0
 	best_lap = 0.0
 	finished = false
+	score = 0
 	gates_passed = 0
 	out_of_bounds_time = 0.0
 	skip_segment = true

@@ -524,8 +524,9 @@ func load_game(setup: RaceSetup) -> void:
 		game.queue_free()
 		_show_car = null
 		await game.tree_exited
-	setup.player_body = Progress.body
-	setup.player_paint = Progress.paint
+	var me: RaceSetup.Driver = setup.drivers[0]
+	me.body = Progress.body
+	me.paint = Progress.paint
 	game = (load(RACE_SCENE) as PackedScene).instantiate() as RaceGame
 	game.setup = setup
 	game.embedded = true

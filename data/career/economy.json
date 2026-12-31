@@ -1,0 +1,9 @@
+{
+  "place": [1000, 800, 650, 500, 400, 300],
+  "career_scale": 1.5,
+  "best_lap": 150,
+  "stunt": 40,
+  "stunt_limit": 10,
+  "medal": [0, 300, 600, 1000],
+  "medal_repeat_scale": 0.35
+}

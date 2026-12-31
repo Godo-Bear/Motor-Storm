@@ -67,5 +67,18 @@
   ],
   "boulders": [],
   "boulder_field": {"count": 46, "clearance": 4.0, "size": [0.8, 2.4]},
-  "flags": {"spacing": 38.0, "offset": 3.5}
+  "flags": {"spacing": 38.0, "offset": 3.5},
+  "evolution": {
+    "storm": {
+      "kind": "rain",
+      "title": "MONSOON",
+      "detail": "THE RIVER IS COMING UP",
+      "from": 0.25,
+      "full": 0.75,
+      "grip": 0.92,
+      "wind": 0.4,
+      "wind_deg": 120
+    },
+    "flood": 0.34
+  }
 }

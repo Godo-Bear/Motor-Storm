@@ -5,6 +5,8 @@ extends AudioStreamPlayer3D
 const SILENT_DISTANCE: float = 90.0
 
 var vehicle: VehicleController
+## Every view on this device; the nearest one decides whether the engine is heard.
+var listeners: Array[Camera3D] = []
 var _base_rpm: float = 4300.0
 
 
@@ -25,8 +27,10 @@ func _process(_delta: float) -> void:
 	if vehicle == null:
 		return
 	global_position = vehicle.global_position
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	var audible: bool = camera != null and not vehicle.is_wrecked() and camera.global_position.distance_to(global_position) < SILENT_DISTANCE
+	var audible: bool = false
+	for camera: Camera3D in listeners:
+		audible = audible or camera.global_position.distance_to(global_position) < SILENT_DISTANCE
+	audible = audible and not vehicle.is_wrecked()
 	if audible != playing:
 		if audible:
 			play()

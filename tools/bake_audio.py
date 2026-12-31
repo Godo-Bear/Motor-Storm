@@ -124,6 +124,14 @@ def main():
     stunt = np.concatenate([tone(0.09, 587, 5, 1.6), tone(0.09, 784, 5, 1.6), tone(0.6, 1175, 5, 1.6)])
     save("stunt", stunt, 0.6)
 
+    t = np.arange(4 * RATE) / RATE
+    gusts = 0.6 + 0.25 * np.sin(2 * np.pi * 0.5 * t) + 0.15 * np.sin(2 * np.pi * 0.75 * t + 1.0)
+    save("storm_wind", normal(loop_noise(4 * RATE, 120, 900, -0.7)) * gusts + 0.25 * normal(loop_noise(4 * RATE, 900, 2600, -0.2)) * gusts ** 2)
+    save("storm_rain", normal(loop_noise(4 * RATE, 900, 7000, -0.2)) + 0.4 * normal(crackle(4, 1800, 1200, 7000, 0.006)))
+    rumble = shot_noise(3.2, 25, 260, 1.3, -0.5) * (0.6 + 0.4 * np.sin(np.arange(int(3.2 * RATE)) / RATE * 11)) + 0.5 * shot_noise(3.2, 400, 4000, 7)
+    save("thunder", np.tanh(rumble * 2.0), 0.9)
+    save("cash", np.concatenate([tone(0.07, 1318, 8, 1.3), tone(0.45, 1760, 7, 1.3)]), 0.5)
+
 
 if __name__ == "__main__":
     main()

@@ -1,0 +1,18 @@
+{
+  "costs": [400, 800, 1400, 2200, 3200],
+  "upgrades": [
+    {"id": "engine", "name": "ENGINE", "note": "More torque, quicker shifts.", "effects": [
+      {"path": "powertrain.torque_curve", "scale": 0.045}, {"path": "powertrain.shift_time", "scale": -0.08}]},
+    {"id": "tires", "name": "TIRES", "note": "More grip in every corner.", "effects": [
+      {"path": "tires.mu_lateral", "scale": 0.022}, {"path": "tires.mu_longitudinal", "scale": 0.025}, {"path": "axles.brake_torque", "scale": 0.03}]},
+    {"id": "suspension", "name": "SUSPENSION", "note": "Shrugs off rough and crooked landings.", "effects": [
+      {"path": "landing.clean_max_angle_deg", "add": 1.4}, {"path": "landing.sketchy_max_angle_deg", "add": 1.8},
+      {"path": "landing.hard_impact_speed", "add": 0.6}, {"path": "landing.fatal_impact_speed", "add": 1.0}, {"path": "axles.bump_damping", "scale": 0.03}]},
+    {"id": "cooling", "name": "COOLING", "note": "Boost for longer, cool down sooner.", "effects": [
+      {"path": "heat.heat_rate", "scale": -0.04}, {"path": "heat.cooling_rate", "scale": 0.08}, {"path": "heat.airflow_cooling", "scale": 0.08}]},
+    {"id": "nitro", "name": "NITRO", "note": "Harder boost and a higher top speed.", "effects": [
+      {"path": "heat.boost_acceleration", "scale": 0.05}, {"path": "heat.boost_fade_start", "add": 0.6}, {"path": "heat.boost_top_speed", "add": 0.9}]},
+    {"id": "armor", "name": "ARMOR", "note": "Takes bigger hits before it wrecks.", "effects": [
+      {"path": "damage.crash_speed", "scale": 0.05}, {"path": "damage.damage_per_speed", "scale": -0.08}, {"path": "damage.hits_that_detach", "scale": 0.06}]}
+  ]
+}

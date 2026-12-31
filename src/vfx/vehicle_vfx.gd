@@ -128,6 +128,15 @@ func prewarm(point: Vector3) -> void:
 			particles.restart()
 
 
+## Rock blasting: the same fireball as an engine, with nobody in it.
+func blast(point: Vector3) -> void:
+	_explosions.burst(point, Vector3.UP)
+	_landing_dust.burst(point, Vector3.UP)
+	_flash.global_position = point + Vector3.UP * 2.0
+	_flash.light_energy = 10.0
+	_flash.visible = true
+
+
 func _attach(id: StringName) -> GPUParticles3D:
 	var particles: GPUParticles3D = _factory.create(library.get_profile(id))
 	vehicle.assets.socket(&"Socket_Engine_Heat").add_child(particles)

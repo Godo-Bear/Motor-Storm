@@ -17,6 +17,10 @@ const DETOUR_SLOW: float = 11.0
 const DETOUR_TIME: float = 22.0
 const DETOUR_BRAKING: float = 5.0
 const MISSED_GATE: float = 60.0
+## Wrecking this often around one spot sends the car back to its last gate to try again.
+const TRAP_WRECKS: int = 3
+const TRAP_RADIUS: float = 45.0
+const TRAP_RUN_UP: float = 14.0
 
 @export var config: RivalConfig
 
@@ -42,6 +46,8 @@ var _waypoints: PackedVector2Array = PackedVector2Array()
 var _waypoint: int = 0
 var _detour_age: float = 0.0
 var _detour_failures: int = 0
+var _trap: Vector3
+var _trap_wrecks: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -56,7 +62,7 @@ func prepare(for_track: TrackBuilder, speeds: SpeedProfile, manager: RaceManager
 		for point: Array in row["points"]:
 			points.append(Vector2(point[0], point[1]))
 		var entry: float = track.route.closest_distance(Vector3(points[0].x, 0, points[0].y))
-		_detours.append({"kind": row["kind"], "entry": entry, "points": points, "considered": false})
+		_detours.append({"kind": row["kind"], "entry": entry, "points": points, "considered": false, "index": _detours.size()})
 	racer.vehicle.respawned.connect(_forget)
 
 
@@ -66,6 +72,18 @@ func _forget() -> void:
 	_stuck = 0.0
 	_reversing = 0.0
 	_bursting = false
+	if race.state != RaceManager.State.RACING or racer.vehicle.input_provider != self:
+		return
+	var here: Vector3 = racer.vehicle.global_position
+	_trap_wrecks = _trap_wrecks + 1 if here.distance_to(_trap) < TRAP_RADIUS else 1
+	if _trap_wrecks == 1:
+		_trap = here
+	elif _trap_wrecks > TRAP_WRECKS:
+		_trap_wrecks = 0
+		_waypoints = PackedVector2Array()
+		var along: float = race.last_gate_along(racer) + TRAP_RUN_UP
+		var road: Transform3D = Transform3D(Basis.looking_at(track.route.heading_at(along)), track.route.position_at(along))
+		racer.vehicle.place(track.sampler.settle_on_ground(road, racer.vehicle.ride_height()))
 
 
 ## A wreck halfway through a shortcut leaves the car near it: rejoin the line, but give up after
@@ -131,7 +149,9 @@ func _decide(vehicle: VehicleController, delta: float) -> void:
 	if _recover(vehicle, speed, delta):
 		return
 
-	var pace: float = config.pace * skill
+	# Slick ground costs corner speed and braking alike, so rivals drive to the weather.
+	var caution: float = track.sampler.weather_grip
+	var pace: float = config.pace * skill * caution
 	var target: Vector3
 	var target_speed: float
 	if _waypoint >= _waypoints.size():
@@ -157,6 +177,7 @@ func _decide(vehicle: VehicleController, delta: float) -> void:
 	var angle: float = atan2(local.x, -local.z)
 	if _waypoint < _waypoints.size():
 		target_speed = minf(target_speed, lerpf(DETOUR_FAST, DETOUR_SLOW, clampf(absf(angle) * 1.6 - 0.2, 0.0, 1.0)))
+		target_speed *= caution
 	_frame.steer = clampf(angle * STEER_GAIN, -1.0, 1.0)
 	var error: float = target_speed - speed
 	_frame.throttle = clampf(0.35 + error * 0.5, 0.0, 1.0)
@@ -221,6 +242,8 @@ func _consider_detours(vehicle: VehicleController) -> void:
 		if detour["considered"]:
 			continue
 		detour["considered"] = true
+		if track.closed_detours.has(detour["index"]):
+			continue
 		var is_water: bool = detour["kind"] == "water"
 		var hot: bool = is_water and vehicle.heat_system.heat > THIRSTY_HEAT
 		if hot or _rng.randf() < (config.water_appetite if is_water else config.shortcut_appetite):
