@@ -102,6 +102,7 @@ class GodotProcessor extends AudioWorkletProcessor {
 		this.notifier = null;
 		this.output = null;
 		this.output_buffer = new Float32Array();
+		this.used = 0;
 		this.input = null;
 		this.input_buffer = new Float32Array();
 		this.port.onmessage = (event) => {
@@ -181,7 +182,11 @@ class GodotProcessor extends AudioWorkletProcessor {
 				this.output.read(this.output_buffer);
 				GodotProcessor.write_output(output, this.output_buffer);
 				if (!this.threads) {
-					this.port.postMessage({ 'cmd': 'read', 'data': chunk });
+					this.used += chunk;
+					if (this.used >= 8 * chunk || this.output.data_left() < 2 * chunk) {
+						this.port.postMessage({ 'cmd': 'read', 'data': this.used });
+						this.used = 0;
+					}
 				}
 			} else {
 				// this.port.postMessage('Output buffer has not enough frames! Skipping output frame.'); // Uncomment this line to debug output buffer.

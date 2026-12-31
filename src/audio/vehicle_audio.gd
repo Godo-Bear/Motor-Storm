@@ -4,6 +4,11 @@ extends Node
 
 const AUDIO_PATH: String = "res://assets/audio/%s.wav"
 
+## Seconds between volume and pitch changes; each one is a call into the browser.
+const REFRESH: float = 0.033
+## Volume steps in decibels nobody hears.
+const AUDIBLE_STEP: float = 0.3
+
 @export var library: AudioLibrary
 
 var vehicle: VehicleController
@@ -19,6 +24,7 @@ var _next_voice: int = 0
 var _levels: Dictionary[AudioStreamPlayer, float] = {}
 var _effects: Dictionary[StringName, AudioStream] = {}
 var _impact_cooldown: float = 0.0
+var _since_update: float = 0.0
 
 
 func follow(target: VehicleController, surfaces: Array[SurfaceType]) -> void:
@@ -79,13 +85,20 @@ func _set_level(player: AudioStreamPlayer, wanted: float, delta: float, rate: fl
 		return
 	if not player.playing:
 		player.play()
-	player.volume_db = linear_to_db(maxf(level, 0.0001))
+	var volume: float = linear_to_db(maxf(level, 0.0001))
+	if absf(volume - player.volume_db) > AUDIBLE_STEP:
+		player.volume_db = volume
 
 
 func _process(delta: float) -> void:
 	if vehicle == null:
 		return
 	_impact_cooldown -= delta
+	_since_update += delta
+	if _since_update < REFRESH:
+		return
+	delta = _since_update
+	_since_update = 0.0
 	var alive: bool = not vehicle.is_wrecked()
 	var slow: float = lerpf(0.6, 1.0, Engine.time_scale)
 	_update_engine(alive, slow, delta)

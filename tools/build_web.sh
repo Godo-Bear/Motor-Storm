@@ -19,6 +19,7 @@ rm build/web/index.wasm
 split -b 24M -d -a 2 build/web/index.pck build/web/index.pck.part
 parts=$(find build/web -name 'index.pck.part*' | wc -l)
 if [ "$parts" -gt 1 ]; then rm build/web/index.pck; else rm build/web/index.pck.part*; fi
+node tools/patch_audio.mjs build/web
 sed -i.bak "s/const PACK_PARTS = [0-9]*/const PACK_PARTS = $parts/" build/web/index.html && rm build/web/index.html.bak
 cp assets/icon.svg web/_headers web/account.js web/online.js build/web/
 touch build/web/.gdignore

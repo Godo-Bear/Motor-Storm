@@ -9,6 +9,7 @@ signal stunt_completed(flips: Vector3i, description: String)
 signal boost_changed(active: bool)
 signal heat_warning_changed(active: bool)
 signal exploded(origin: Vector3)
+signal blasted(closeness: float)
 signal crashed(cause: String)
 signal respawned
 signal impacted(point: Vector3, normal: Vector3, strength: float)
@@ -29,9 +30,16 @@ const WRECK_SKIP_TIME: float = 0.7
 @export var input_provider: InputProvider
 ## Rivals: one ray per wheel, fewer solver steps and lighter art.
 @export var is_light: bool = false
-## Physics ticks per simulation step. 1 = 120 Hz for the player, 2 = 60 Hz for rivals. Forces hold
-## steady between steps, so the solver and tuning are identical either way.
-@export_range(1, 2) var simulation_interval: int = 1
+## Physics ticks per simulation step: 1 = 60 times a second, 2 = 30 times for cars far away. Forces
+## hold steady between steps, and the wheels keep their own finer steps, so speeds stay the same.
+@export_range(1, 2) var simulation_interval: int = 1:
+	set(value):
+		simulation_interval = value
+		if powertrain != null:
+			powertrain.substeps = _wheel_steps * value
+var _wheel_steps: int = 1
+## Off for cars too far away to see their wheels turn.
+var shows_wheels: bool = true
 ## Tick offset that spreads a field of rivals over different frames.
 @export var simulation_phase: int = 0
 
@@ -115,6 +123,8 @@ func _ready() -> void:
 		suspension.use_single_ray()
 		powertrain.substeps = maxi(powertrain.substeps / 2, 1)
 		continuous_cd = false
+	_wheel_steps = powertrain.substeps
+	simulation_interval = simulation_interval
 	steering = SteeringSystem.new(config)
 	air = AirControl.new(config)
 	stunts = StuntTracker.new(config)
@@ -133,6 +143,11 @@ func _exit_tree() -> void:
 
 func forward_speed() -> float:
 	return -linear_velocity.dot(global_transform.basis.z)
+
+
+## World position of the centre of mass at the start of this step.
+func simulated_center() -> Vector3:
+	return _center
 
 
 func velocity_at(point: Vector3) -> Vector3:
@@ -252,7 +267,8 @@ func _physics_process(delta: float) -> void:
 	constant_force = _force_sum
 	constant_torque = _torque_sum
 	_previous_velocity = linear_velocity
-	assets.update_wheels(suspension.wheels)
+	if shows_wheels:
+		assets.update_wheels(suspension.wheels)
 
 
 func _step_puppet(delta: float) -> void:
@@ -287,6 +303,7 @@ func show_wrecked(how: Phase) -> void:
 	_detach_parts(99 if how == Phase.EXPLODED else 2)
 	if how == Phase.EXPLODED:
 		assets.set_scorched(true)
+		_radial_blast(config.heat)
 		exploded.emit(assets.socket(&"Socket_Engine_Heat").global_position)
 	else:
 		crashed.emit("WRECKED")
@@ -511,6 +528,25 @@ func _detach_parts(count: int) -> void:
 		part_detached.emit(part, linear_velocity + outward * 4.0 + Vector3.UP * 3.0, angular_velocity + outward * 5.0)
 
 
+## Another car blew up nearby. closeness is 1 at its centre and 0 at the edge of the blast.
+func take_blast(shove: Vector3, closeness: float) -> void:
+	# Whoever simulates a remote car decides what happens to it.
+	if puppet != null:
+		return
+	linear_velocity += shove
+	# Not a collision, so the crash detection must not count it again.
+	_previous_velocity += shove
+	if is_wrecked() or _protection > 0.0:
+		return
+	damage_system.add_damage(config.damage.blast_damage * closeness)
+	damage_stage_changed.emit(damage_system.stage)
+	blasted.emit(closeness)
+	if damage_system.damage >= 1.0:
+		crash("CAUGHT IN THE BLAST", shove.normalized().cross(Vector3.DOWN) * config.damage.crash_tumble_rate)
+	elif damage_system.stage > 0:
+		_detach_parts(1)
+
+
 func _radial_blast(heat_config: HeatBoostConfig) -> void:
 	var shape: SphereShape3D = SphereShape3D.new()
 	shape.radius = heat_config.explosion_radius
@@ -519,14 +555,21 @@ func _radial_blast(heat_config: HeatBoostConfig) -> void:
 	query.transform = Transform3D(Basis.IDENTITY, global_position)
 	query.collision_mask = 0b110
 	query.exclude = [get_rid()]
-	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(query, 24):
+	# A car consists of several shapes, and each of them is reported.
+	var reached: Dictionary[RigidBody3D, bool] = {}
+	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(query, 48):
 		var other: RigidBody3D = hit["collider"] as RigidBody3D
-		if other == null:
+		if other == null or reached.has(other):
 			continue
+		reached[other] = true
 		var offset: Vector3 = other.global_position - global_position
 		var falloff: float = 1.0 - clampf(offset.length() / heat_config.explosion_radius, 0.0, 1.0)
 		var push_speed: float = minf(heat_config.explosion_impulse / other.mass, 14.0)
-		other.apply_central_impulse((offset.normalized() + Vector3.UP * 0.6) * push_speed * other.mass * falloff)
+		var shove: Vector3 = (offset.normalized() + Vector3.UP * 0.6) * push_speed * falloff
+		if other is VehicleController:
+			(other as VehicleController).take_blast(shove, falloff)
+		else:
+			other.apply_central_impulse(shove * other.mass)
 
 
 # --- Respawning -----------------------------------------------------------------------------------

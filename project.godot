@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Project Overide"
-config/version="0.3.0"
+config/version="0.3.1"
 run/main_scene="res://scenes/app.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://assets/icon.svg"
@@ -36,8 +36,8 @@ window/handheld/orientation=4
 
 [physics]
 
-common/physics_ticks_per_second=120
-common/max_physics_steps_per_frame=8
+common/physics_ticks_per_second=60
+common/max_physics_steps_per_frame=4
 common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
 3d/default_linear_damp=0.0

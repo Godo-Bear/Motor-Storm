@@ -15,6 +15,7 @@ var average_normal: Vector3 = Vector3.UP
 
 var _config: VehicleConfig
 var _offsets: PackedFloat32Array = RAY_OFFSETS
+var _place: Transform3D
 var _query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 
 
@@ -55,12 +56,13 @@ func release() -> void:
 
 func step(body: VehicleController, sampler: TerrainSurfaceSampler, delta: float) -> void:
 	var space: PhysicsDirectSpaceState3D = body.get_world_3d().direct_space_state
-	var basis: Basis = body.global_transform.basis
+	_place = body.global_transform
+	var basis: Basis = _place.basis
 	var up: Vector3 = basis.y
 	grounded_count = 0
 	average_normal = Vector3.ZERO
 	for wheel: WheelState in wheels:
-		_cast(wheel, body, space, sampler, basis, delta)
+		_cast(wheel, space, sampler, basis, delta)
 		if wheel.grounded:
 			grounded_count += 1
 			average_normal += wheel.contact_normal
@@ -84,14 +86,16 @@ func step(body: VehicleController, sampler: TerrainSurfaceSampler, delta: float)
 		body.push(wheel.contact_normal * wheel.load, wheel.contact_point)
 
 
-func _cast(wheel: WheelState, body: VehicleController, space: PhysicsDirectSpaceState3D, sampler: TerrainSurfaceSampler, basis: Basis, delta: float) -> void:
+func _cast(wheel: WheelState, space: PhysicsDirectSpaceState3D, sampler: TerrainSurfaceSampler, basis: Basis, delta: float) -> void:
 	var axle: AxleConfig = wheel.axle
 	var radius: float = axle.wheel_radius
 	var up: Vector3 = basis.y
-	var mount: Vector3 = body.global_transform * wheel.mount
-	var forward: Vector3 = -basis.z.rotated(up, -wheel.steer_angle)
+	var mount: Vector3 = _place * wheel.mount
 	var best_length: float = INF
 	var best: Dictionary = {}
+	var forward: Vector3 = Vector3.ZERO
+	if _offsets.size() > 1:
+		forward = -basis.z if wheel.steer_angle == 0.0 else -basis.z.rotated(up, -wheel.steer_angle)
 	for offset: float in _offsets:
 		var arc: float = radius * sqrt(1.0 - offset * offset)
 		var origin: Vector3 = mount + forward * (offset * radius)

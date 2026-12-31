@@ -1,6 +1,7 @@
 extends SceneTree
 ## Races the whole field on one track without a player and reports times, wrecks and rescues:
-##   godot --headless --fixed-fps 120 --script tools/race_check.gd -- amazon_mudline [laps] [ticks per second, use the same --fixed-fps]
+##   godot --headless --fixed-fps 60 --script tools/race_check.gd -- amazon_mudline [laps] [metres]
+## Rivals further than that many metres from the player are calculated half as often; 0 = all of them.
 
 
 func _initialize() -> void:
@@ -9,8 +10,6 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var arguments: PackedStringArray = OS.get_cmdline_user_args()
-	if arguments.size() > 2:
-		Engine.physics_ticks_per_second = int(arguments[2])
 	var setup: RaceSetup = RaceSetup.new()
 	setup.track_file = "res://data/tracks/%s.json" % arguments[0]
 	setup.laps = int(arguments[1]) if arguments.size() > 1 else 1
@@ -21,6 +20,8 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	print("%s: built in %d ms, lap %d m" % [arguments[0], Time.get_ticks_msec() - before, game.track.route.length])
+	if arguments.size() > 2:
+		QualityDirector.full_rate_distance = float(arguments[2])
 	game.vehicle.input_provider = game.autopilot()
 	var wrecks: Dictionary[StringName, PackedStringArray] = {}
 	for racer: RacerProgress in game.race.racers:
@@ -33,7 +34,7 @@ func _run() -> void:
 	game.race.start(false)
 	var ticks: int = 0
 	var started: int = Time.get_ticks_usec()
-	while ticks < 120 * 110 * setup.laps and not game.race.racers.all(func(r: RacerProgress) -> bool: return r.finished):
+	while ticks < Engine.physics_ticks_per_second * 110 * setup.laps and not game.race.racers.all(func(r: RacerProgress) -> bool: return r.finished):
 		await physics_frame
 		ticks += 1
 	print("  %.0f us per tick" % (float(Time.get_ticks_usec() - started) / ticks))

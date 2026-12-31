@@ -46,8 +46,9 @@ func check(condition: bool, message: String) -> void:
 		print("  FAILED: %s" % message)
 
 
+## Waits in units of 1/120 s, whatever rate the physics runs at.
 func ticks(count: int) -> void:
-	for i: int in count:
+	for i: int in maxi(count * Engine.physics_ticks_per_second / 120, 1):
 		await physics_frame
 
 

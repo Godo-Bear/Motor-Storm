@@ -21,14 +21,14 @@ static func ensure_loaded() -> void:
 	if parsed is Dictionary:
 		var values: Dictionary = parsed
 		quality = str(values.get("quality", quality))
-		auto_level = int(values.get("auto_level", auto_level))
+		auto_level = int(values.get("auto_graphics", auto_level))
 		touch_steering = str(values.get("touch_steering", touch_steering))
 
 
 static func save() -> void:
 	var file: FileAccess = FileAccess.open(PATH, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify({"quality": quality, "auto_level": auto_level, "touch_steering": touch_steering}))
+		file.store_string(JSON.stringify({"quality": quality, "auto_graphics": auto_level, "touch_steering": touch_steering}))
 
 
 static func is_touch_device() -> bool:

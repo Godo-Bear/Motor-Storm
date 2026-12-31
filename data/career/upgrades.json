@@ -12,7 +12,7 @@
       {"path": "heat.heat_rate", "scale": -0.04}, {"path": "heat.cooling_rate", "scale": 0.08}, {"path": "heat.airflow_cooling", "scale": 0.08}]},
     {"id": "nitro", "name": "NITRO", "note": "Harder boost and a higher top speed.", "effects": [
       {"path": "heat.boost_acceleration", "scale": 0.05}, {"path": "heat.boost_fade_start", "add": 0.6}, {"path": "heat.boost_top_speed", "add": 0.9}]},
-    {"id": "armor", "name": "ARMOR", "note": "Takes bigger hits before it wrecks.", "effects": [
-      {"path": "damage.crash_speed", "scale": 0.05}, {"path": "damage.damage_per_speed", "scale": -0.08}, {"path": "damage.hits_that_detach", "scale": 0.06}]}
+    {"id": "armor", "name": "ARMOR", "note": "Takes bigger hits and blasts before it wrecks.", "effects": [
+      {"path": "damage.crash_speed", "scale": 0.05}, {"path": "damage.damage_per_speed", "scale": -0.08}, {"path": "damage.blast_damage", "scale": -0.07}, {"path": "damage.hits_that_detach", "scale": 0.06}]}
   ]
 }

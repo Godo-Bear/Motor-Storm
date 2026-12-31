@@ -12,6 +12,10 @@ extends Node
 
 ## Shared with particle systems created later.
 static var particle_ratio: float = 1.0
+## Group of the ground pieces, whose shadows are a setting.
+const TERRAIN_GROUP: StringName = &"terrain_mesh"
+static var terrain_shadows: bool = true
+static var full_rate_distance: float = INF
 
 ## Split-screen halves, which follow the same settings as the main view.
 var views: Array[Viewport] = []
@@ -59,6 +63,9 @@ func apply(new_level: int) -> void:
 	camera.far = active.far_plane
 	terrain_material.set_shader_parameter(&"fine_ground", active.fine_ground)
 	particle_ratio = active.particle_ratio
+	full_rate_distance = active.full_rate_distance
+	terrain_shadows = active.terrain_shadows
+	get_tree().set_group(TERRAIN_GROUP, &"cast_shadow", GeometryInstance3D.SHADOW_CASTING_SETTING_ON if terrain_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	_scale = 1.0
 	_settle = config.quality_settle_time
 	_update_scale()

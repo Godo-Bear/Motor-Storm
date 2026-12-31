@@ -639,6 +639,9 @@ func _build_mesh() -> void:
 			var instance: MeshInstance3D = MeshInstance3D.new()
 			instance.mesh = mesh
 			instance.material_override = terrain_material
+			instance.add_to_group(QualityDirector.TERRAIN_GROUP)
+			if not QualityDirector.terrain_shadows:
+				instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			terrain_body.add_child(instance)
 
 

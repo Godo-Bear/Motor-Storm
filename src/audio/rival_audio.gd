@@ -4,10 +4,14 @@ extends AudioStreamPlayer3D
 
 const SILENT_DISTANCE: float = 90.0
 
+## Pitch changes per second; each one is a call into the browser.
+const REFRESH: float = 0.05
+
 var vehicle: VehicleController
 ## Every view on this device; the nearest one decides whether the engine is heard.
 var listeners: Array[Camera3D] = []
 var _base_rpm: float = 4300.0
+var _wait: float = 0.0
 
 
 func follow(target: VehicleController, library: AudioLibrary) -> void:
@@ -23,9 +27,11 @@ func follow(target: VehicleController, library: AudioLibrary) -> void:
 	volume_db = library.rival_volume_db
 
 
-func _process(_delta: float) -> void:
-	if vehicle == null:
+func _process(delta: float) -> void:
+	_wait -= delta
+	if vehicle == null or _wait > 0.0:
 		return
+	_wait = REFRESH
 	global_position = vehicle.global_position
 	var audible: bool = false
 	for camera: Camera3D in listeners:

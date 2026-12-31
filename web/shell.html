@@ -81,6 +81,33 @@
   try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => Math.min(real, limit) }); } catch { /* keeps the real ratio */ }
 })();
 </script>
+<script>
+// Once a frame the engine asks the graphics card two things it was just told itself: whether the
+// scissor test is on, and which framebuffer is bound. Answering makes the processor wait until the
+// card has finished everything, so neither can work ahead of the other. The answers are kept here.
+(() => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    const gl = real.call(this, kind, ...rest);
+    if (kind !== 'webgl2' || !gl || gl.overideAnswers) return gl;
+    gl.overideAnswers = true;
+    let scissor = false;
+    let bound = null;
+    const { enable, disable, bindFramebuffer, deleteFramebuffer, getParameter } = gl;
+    gl.enable = (what) => { if (what === gl.SCISSOR_TEST) scissor = true; enable.call(gl, what); };
+    gl.disable = (what) => { if (what === gl.SCISSOR_TEST) scissor = false; disable.call(gl, what); };
+    gl.bindFramebuffer = (target, buffer) => { if (target !== gl.READ_FRAMEBUFFER) bound = buffer; bindFramebuffer.call(gl, target, buffer); };
+    gl.deleteFramebuffer = (buffer) => { if (bound === buffer) bound = null; deleteFramebuffer.call(gl, buffer); };
+    gl.getParameter = (what) => {
+      if (what === gl.SCISSOR_TEST) return scissor;
+      if (what === gl.FRAMEBUFFER_BINDING) return bound;
+      return getParameter.call(gl, what);
+    };
+    this.addEventListener('webglcontextrestored', () => { scissor = false; bound = null; });
+    return gl;
+  };
+})();
+</script>
 <script src="account.js"></script>
 <script src="online.js"></script>
 <script src="$GODOT_URL"></script>

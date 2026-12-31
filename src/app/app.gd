@@ -49,9 +49,6 @@ func _ready() -> void:
 	PlayerInput.register_actions()
 	GameSettings.ensure_loaded()
 	touch = GameSettings.is_touch_device()
-	if touch:
-		# Half the physics work: phones need it and nobody can feel the difference on a thumb stick.
-		Engine.physics_ticks_per_second = 60
 	_layer = CanvasLayer.new()
 	_layer.layer = 10
 	add_child(_layer)

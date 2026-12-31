@@ -1,6 +1,6 @@
 extends SceneTree
 ## Prints handling numbers for tuning:
-##   godot --headless --fixed-fps 120 --script tools/handling_report.gd
+##   godot --headless --fixed-fps 60 --script tools/handling_report.gd
 
 var game: RaceGame
 var car: VehicleController
@@ -11,8 +11,9 @@ func _initialize() -> void:
 	_run()
 
 
+## Waits in units of 1/120 s, whatever rate the physics runs at.
 func ticks(n: int) -> void:
-	for i: int in n:
+	for i: int in maxi(n * Engine.physics_ticks_per_second / 120, 1):
 		await physics_frame
 
 
@@ -63,11 +64,11 @@ func _run() -> void:
 	drive(func(_t: int, _v: VehicleController, f: InputFrame) -> void: f.brake = 1.0)
 	var n: int = 0
 	var dive: float = 0.0
-	while car.forward_speed() > 0.5 and n < 1200:
+	while car.forward_speed() > 0.5 and n < 600:
 		await ticks(1)
 		dive = minf(dive, rad_to_deg(asin(-car.global_transform.basis.z.y)))
 		n += 1
-	print("BRAKE 100-0: %.1f m %.2f s dive %.1f" % [start.distance_to(car.global_position), n / 120.0, dive])
+	print("BRAKE 100-0: %.1f m %.2f s dive %.1f" % [start.distance_to(car.global_position), n / float(Engine.physics_ticks_per_second), dive])
 	await ticks(240)
 	print("REVERSE speed %.1f gear %d" % [car.forward_speed(), car.powertrain.gear])
 
@@ -132,5 +133,5 @@ func _run() -> void:
 	while car.phase == VehicleController.Phase.DRIVING and n < 2400:
 		await ticks(1)
 		n += 1
-	print("OVERHEAT after %.2f s v=%.1f pos=%s phase %d" % [n / 120.0, car.linear_velocity.length(), car.global_position, car.phase])
+	print("OVERHEAT after %.2f s v=%.1f pos=%s phase %d" % [n / float(Engine.physics_ticks_per_second), car.linear_velocity.length(), car.global_position, car.phase])
 	quit()

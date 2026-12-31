@@ -15,6 +15,18 @@ const SLANT: float = 0.22
 @export var display_font: Font
 @export var text_font: Font
 
+## A piece of text waiting to be drawn.
+class Word:
+	var font: Font
+	var font_size: int
+	var text: String
+	var at: Vector2
+	var color: Color
+	var stretch: float
+
+
+const REFRESH: float = 0.033
+
 var vehicle: VehicleController
 var racer: RacerProgress
 var race: RaceManager
@@ -43,6 +55,12 @@ var _shown_heat: float = 0.0
 var _shown_rpm: float = 0.0
 var _vignette: ColorRect
 var _minimap: Minimap
+var _markers: MapMarkers
+var _shapes: ShapeBatch = ShapeBatch.new()
+var _words: Array[Word] = []
+## Placement of the piece being drawn; phones show some of them smaller.
+var _origin: Vector2 = Vector2.ZERO
+var _zoom: float = 1.0
 var _arrow_angle: float = 0.0
 var _wrong_way: float = 0.0
 var _shown_place: int = 0
@@ -68,12 +86,15 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 	_minimap = Minimap.new()
 	add_child(_minimap)
 	_minimap.show_track(track, 210.0)
+	_markers = MapMarkers.new()
+	_markers.follow(_minimap, progress, manager)
 	_place_minimap()
 	resized.connect(_place_minimap)
 	vehicle = target
 	racer = progress
 	race = manager
 	vehicle.exploded.connect(func(_origin: Vector3) -> void: announce("ENGINE BLOWN", "", RED, 2.0))
+	vehicle.blasted.connect(func(_closeness: float) -> void: announce("HIT BY A BLAST", "", ORANGE, 1.4))
 	vehicle.crashed.connect(func(cause: String) -> void: announce(cause, "", RED, 1.8))
 	vehicle.landed.connect(_on_landed)
 	vehicle.stunt_completed.connect(func(_flips: Vector3i, text: String) -> void:
@@ -101,6 +122,7 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 
 func show_stunts(scoring: StuntJudge, targets: Array) -> void:
 	judge = scoring
+	_markers.shows_gate = false
 	_targets = targets
 	judge.trick.connect(func(text: String, points: int, multiplier: int) -> void:
 		announce(text, "+%d" % points if multiplier < 2 else "+%d  x%d" % [points, multiplier], YELLOW if points >= 500 else INK, 1.6))
@@ -169,10 +191,10 @@ func _process(delta: float) -> void:
 	_vignette.visible = strength > 0.0
 	(_vignette.material as ShaderMaterial).set_shader_parameter(&"strength", strength)
 	_update_guidance(real_delta)
-	# 40 redraws a second are plenty for gauges and spare slower phones.
+	# 30 redraws a second are plenty for gauges and spare slower computers.
 	_redraw_wait -= real_delta
 	if _redraw_wait <= 0.0:
-		_redraw_wait = 0.025
+		_redraw_wait = REFRESH
 		queue_redraw()
 
 
@@ -207,33 +229,57 @@ func _draw() -> void:
 		_draw_lap_panel(Vector2(44, 36))
 		_draw_gate_hint(Vector2(size.x * 0.5, 40))
 	_draw_place(Vector2(size.x - 52, 100))
-	_draw_dots()
 	if touch_layout:
-		draw_set_transform(Vector2(size.x * 0.5 - 178, size.y - 66), 0.0, Vector2.ONE * 0.72)
+		_place(Vector2(size.x * 0.5 - 178, size.y - 66), 0.72)
 		_draw_heat_gauge(Vector2.ZERO)
-		draw_set_transform(Vector2(size.x - 300, 150), 0.0, Vector2.ONE * 0.6)
+		_place(Vector2(size.x - 300, 150), 0.6)
 		_draw_speed(Vector2.ZERO)
-		draw_set_transform(Vector2.ZERO)
+		_place(Vector2.ZERO, 1.0)
 	else:
 		_draw_heat_gauge(Vector2(56, size.y - 108))
 		_draw_speed(Vector2(size.x - 56, size.y - 56))
 	_draw_message()
 	_draw_countdown()
 	_draw_alerts()
+	_flush()
 
 
 # --- Pieces ---------------------------------------------------------------------------------------
 
-func _text(at: Vector2, text: String, font_size: int, color: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, font: Font = null) -> float:
-	var used: Font = font if font != null else display_font
-	var width: float = used.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+func _place(origin: Vector2, zoom: float) -> void:
+	_origin = origin
+	_zoom = zoom
+
+
+## Shapes first, then every text outline, then every text: the fewer changes of texture, the fewer
+## draw calls. Growing text is stretched, because each new font size would have to be rendered first.
+func _flush() -> void:
+	_shapes.flush(self)
+	for word: Word in _words:
+		draw_set_transform(word.at, 0.0, Vector2.ONE * word.stretch)
+		draw_string_outline(word.font, Vector2.ZERO, word.text, HORIZONTAL_ALIGNMENT_LEFT, -1, word.font_size, maxi(word.font_size / 9, 4), Color(0.04, 0.03, 0.025, 0.55 * word.color.a))
+	for word: Word in _words:
+		draw_set_transform(word.at, 0.0, Vector2.ONE * word.stretch)
+		draw_string(word.font, Vector2.ZERO, word.text, HORIZONTAL_ALIGNMENT_LEFT, -1, word.font_size, word.color)
+	draw_set_transform(Vector2.ZERO)
+	_words.clear()
+
+
+func _text(at: Vector2, text: String, font_size: int, color: Color, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, font: Font = null, stretch: float = 1.0) -> float:
+	var word: Word = Word.new()
+	word.font = font if font != null else display_font
+	word.font_size = roundi(font_size * _zoom)
+	word.text = text
+	word.color = color
+	word.stretch = stretch
+	var width: float = word.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, word.font_size).x / _zoom * stretch
 	var x: float = at.x
 	if align == HORIZONTAL_ALIGNMENT_RIGHT:
 		x -= width
 	elif align == HORIZONTAL_ALIGNMENT_CENTER:
 		x -= width * 0.5
-	draw_string_outline(used, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(font_size / 9, 4), Color(0.04, 0.03, 0.025, 0.55 * color.a))
-	draw_string(used, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	word.at = _origin + Vector2(x, at.y) * _zoom
+	_words.append(word)
 	return width
 
 
@@ -242,9 +288,10 @@ func _slab(rect: Rect2, color: Color) -> void:
 	if rect.size.x <= 0.5:
 		return
 	var lean: float = rect.size.y * SLANT
-	draw_colored_polygon(PackedVector2Array([
-		rect.position + Vector2(lean, 0), rect.position + Vector2(rect.size.x + lean, 0),
-		rect.end, rect.position + Vector2(0, rect.size.y)]), color)
+	var from: Vector2 = _origin + rect.position * _zoom
+	var to: Vector2 = _origin + rect.end * _zoom
+	lean *= _zoom
+	_shapes.quad(Vector2(from.x + lean, from.y), Vector2(to.x + lean, from.y), to, Vector2(from.x, to.y), color)
 
 
 func _draw_lap_panel(at: Vector2) -> void:
@@ -289,23 +336,7 @@ func _draw_place(at: Vector2) -> void:
 		return
 	var punch: float = 1.0 + 0.3 * exp(-_place_age * 10.0)
 	var total: float = _text(at, "/%d" % race.racers.size(), 40, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(at - Vector2(total + 4.0, 0), ordinal(racer.place), int(92 * punch), YELLOW if racer.place == 1 else INK, HORIZONTAL_ALIGNMENT_RIGHT)
-
-
-func _draw_dots() -> void:
-	for other: RacerProgress in race.racers:
-		if other != racer:
-			draw_circle(_minimap.position + _minimap.to_map(other.vehicle.global_position), 6.0, Color(0.05, 0.04, 0.035))
-			draw_circle(_minimap.position + _minimap.to_map(other.vehicle.global_position), 4.5, other.color)
-	if race.state == RaceManager.State.RACING and not racer.finished and judge == null:
-		var gate: Vector2 = _minimap.position + _minimap.to_map(race.gates[racer.next_gate]["center"])
-		draw_arc(gate, 8.0 + 2.0 * _pulse(), 0.0, TAU, 20, ORANGE, 2.5, true)
-	var me: Vector2 = _minimap.position + _minimap.to_map(vehicle.global_position)
-	var nose: Vector3 = -vehicle.global_transform.basis.z
-	var forward: Vector2 = Vector2(nose.x, nose.z).normalized()
-	var side: Vector2 = forward.orthogonal()
-	draw_colored_polygon(PackedVector2Array([me + forward * 15.0, me + side * 10.0 - forward * 10.0, me - side * 10.0 - forward * 10.0]), Color(0.05, 0.04, 0.035))
-	draw_colored_polygon(PackedVector2Array([me + forward * 11.0, me + side * 7.0 - forward * 7.5, me - side * 7.0 - forward * 7.5]), Color.WHITE)
+	_text(at - Vector2(total + 4.0, 0), ordinal(racer.place), 92, YELLOW if racer.place == 1 else INK, HORIZONTAL_ALIGNMENT_RIGHT, null, punch)
 
 
 func _draw_gate_hint(at: Vector2) -> void:
@@ -336,13 +367,12 @@ func _draw_arrow(at: Vector2) -> void:
 	var face: Color = ORANGE.lerp(YELLOW, sharp * (0.5 + 0.5 * _pulse()))
 	for i: int in SHAPE.size():
 		var j: int = (i + 1) % SHAPE.size()
-		var side: PackedVector2Array = PackedVector2Array([top[i], top[j], bottom[j], bottom[i]])
 		if absf((top[j] - top[i]).cross(bottom[i] - top[i])) > 1.0:
-			draw_colored_polygon(side, face.darkened(0.55))
-	draw_colored_polygon(top, face)
-	var outline: PackedVector2Array = top.duplicate()
-	outline.append(top[0])
-	draw_polyline(outline, Color(1, 0.95, 0.85, 0.9), 2.0, true)
+			_shapes.quad(top[i], top[j], bottom[j], bottom[i], face.darkened(0.55))
+	_shapes.triangle(top[0], top[1], top[6], face)
+	_shapes.quad(top[2], top[3], top[4], top[5], face)
+	for i: int in SHAPE.size():
+		_shapes.line(top[i], top[(i + 1) % SHAPE.size()], 2.5, Color(1, 0.95, 0.85, 0.9))
 
 
 func _draw_heat_gauge(at: Vector2) -> void:
@@ -417,7 +447,7 @@ func _draw_message() -> void:
 	var alpha: float = clampf(left / 0.35, 0.0, 1.0)
 	var punch: float = 1.0 + 0.35 * exp(-_message_age * 16.0)
 	var at: Vector2 = Vector2(size.x * 0.5, size.y * 0.29)
-	_text(at, _message, int(74 * punch), Color(_message_color, alpha), HORIZONTAL_ALIGNMENT_CENTER)
+	_text(at, _message, 74, Color(_message_color, alpha), HORIZONTAL_ALIGNMENT_CENTER, null, punch)
 	if _message_detail != "":
 		_text(at + Vector2(0, 40), _message_detail, 32, Color(INK, alpha), HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -427,8 +457,8 @@ func _draw_countdown() -> void:
 		return
 	var alpha: float = 1.0 - smoothstep(0.6, 1.0, _countdown_age)
 	var text: String = "GO" if _countdown == 0 else str(_countdown)
-	var font_size: int = int(210 * (1.0 + 0.5 * exp(-_countdown_age * 14.0)))
-	_text(Vector2(size.x * 0.5, size.y * 0.5), text, font_size, Color(ORANGE if _countdown == 0 else INK, alpha), HORIZONTAL_ALIGNMENT_CENTER)
+	var punch: float = 1.0 + 0.5 * exp(-_countdown_age * 14.0)
+	_text(Vector2(size.x * 0.5, size.y * 0.5), text, 210, Color(ORANGE if _countdown == 0 else INK, alpha), HORIZONTAL_ALIGNMENT_CENTER, null, punch)
 
 
 func _draw_alerts() -> void:

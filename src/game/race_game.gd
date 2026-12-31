@@ -16,6 +16,9 @@ const SPLIT_PATIENCE: float = 60.0
 const CAR_DIRT: float = 0.34
 ## How far the springs settle under a parked car.
 const PARKED_SAG: float = 0.17
+## Seconds between looks at which rivals are close enough for full detail.
+const DETAIL_INTERVAL: float = 0.2
+const WHEELS_VISIBLE: float = 70.0
 
 @export var track: TrackBuilder
 @export var scenery: TrackScenery
@@ -59,6 +62,7 @@ var _grid: Array[VehicleController] = []
 var _online: Dictionary[int, RacerProgress] = {}
 ## Sounds, effects and name tags that go when a car leaves.
 var _extras: Dictionary[VehicleController, Array] = {}
+var _detail_wait: float = 0.0
 
 
 func _ready() -> void:
@@ -230,8 +234,6 @@ func _add_rival(who: RivalConfig, index: int, level: int, levels: Dictionary = {
 	var stock: TireConfig = car.config.tires
 	car.config = _dressed(Upgrades.tuned(car.config, levels if not levels.is_empty() else Upgrades.uniform(level)), who.body, who.paint_color, who.accent_color, who.number)
 	car.is_light = true
-	# Rivals always run at 60 Hz, whatever the player runs at.
-	car.simulation_interval = 2 if Engine.physics_ticks_per_second > 60 else 1
 	car.simulation_phase = index
 	add_child(car)
 	_prepare(car)
@@ -480,7 +482,22 @@ func stop_race() -> void:
 	finished.emit(race.classification())
 
 
+## Rivals nobody can see up close are calculated less often. Same forces, same limits.
+func _update_detail(delta: float) -> void:
+	_detail_wait -= delta
+	if _detail_wait > 0.0:
+		return
+	_detail_wait = DETAIL_INTERVAL
+	for car: VehicleController in rivals:
+		var nearest: float = INF
+		for seat: Seat in seats:
+			nearest = minf(nearest, car.global_position.distance_to(seat.vehicle.global_position))
+		car.simulation_interval = 2 if nearest > QualityDirector.full_rate_distance else 1
+		car.shows_wheels = nearest < WHEELS_VISIBLE
+
+
 func _process(delta: float) -> void:
+	_update_detail(delta)
 	if _results_timer < 0.0:
 		return
 	_results_timer -= delta / maxf(Engine.time_scale, 0.01)

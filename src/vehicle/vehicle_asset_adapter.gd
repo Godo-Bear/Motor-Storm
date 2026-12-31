@@ -5,6 +5,7 @@ extends RefCounted
 
 const NODE_CHASSIS: StringName = &"ChassisMesh"
 const NODE_HULL: StringName = &"CollisionHull"
+const FACE_LEFT: Basis = Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1))
 const PART_PREFIX: String = "Part_"
 const WHEEL_PREFIX: String = "Wheel_"
 const SOCKETS: Array[StringName] = [&"Socket_Exhaust_L", &"Socket_Exhaust_R", &"Socket_Engine_Heat", &"Socket_Camera_Chase", &"Socket_Driver"]
@@ -23,6 +24,12 @@ var _parts: Array[Node3D] = []
 var _detached: int = 0
 var _links: Array[Dictionary] = []
 var _link_mesh: MultiMesh
+## Built-in wheels, one draw call per axle.
+var _wheel_sets: Array[MultiMeshInstance3D] = []
+var _chassis: MeshInstance3D
+## Built-in bodywork with every part welded on, drawn until something breaks off, and without them.
+var _whole_mesh: ArrayMesh
+var _bare_mesh: Mesh
 var _body_material: ShaderMaterial
 var _wheel_material: ShaderMaterial
 var _scorched: StandardMaterial3D
@@ -81,7 +88,12 @@ func parts() -> Array[Node3D]:
 func update_wheels(states: Array[WheelState]) -> void:
 	for state: WheelState in states:
 		var hub: Vector3 = state.hub_position()
-		_wheels[state.name].transform = Transform3D(Basis(Vector3.UP, -state.steer_angle) * Basis(Vector3.RIGHT, -state.spin_angle), hub)
+		var turned: Basis = Basis(Vector3.UP, -state.steer_angle) * Basis(Vector3.RIGHT, -state.spin_angle)
+		if _wheel_sets.is_empty():
+			_wheels[state.name].transform = Transform3D(turned, hub)
+		else:
+			# The mesh's outer face points +X, so left wheels turn around.
+			_wheel_sets[state.axle_index].multimesh.set_instance_transform(0 if state.is_left or state.partner == null else 1, Transform3D(turned * FACE_LEFT if state.is_left else turned, hub))
 	for i: int in _links.size():
 		var link: Dictionary = _links[i]
 		var state: WheelState = link["state"]
@@ -108,15 +120,14 @@ func attach_links(states: Array[WheelState]) -> void:
 	_link_mesh.mesh = FallbackVehicleMesh.build_link()
 	_link_mesh.instance_count = _links.size()
 	_link_mesh.custom_aabb = AABB(Vector3(-1.2, -1.2, -2.2), Vector3(2.4, 2.4, 4.4))
-	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
-	node.multimesh = _link_mesh
-	node.material_override = _body_material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_root.add_child(node)
+	_add_multimesh(_link_mesh, _body_material)
 
 
 func detach_parts(count: int) -> Array[Node3D]:
 	var removed: Array[Node3D] = []
+	if _whole_mesh != null and _detached == 0 and count > 0:
+		_chassis.mesh = _bare_mesh
+		_show_parts(true)
 	while removed.size() < count and _detached < _parts.size():
 		var part: Node3D = _parts[_detached]
 		_detached += 1
@@ -136,14 +147,22 @@ func part_center(part: Node3D) -> Vector3:
 
 func restore_parts() -> void:
 	_detached = 0
+	if _whole_mesh != null:
+		_chassis.mesh = _whole_mesh
+	_show_parts(_whole_mesh == null)
+
+
+func _show_parts(shown: bool) -> void:
 	for part: Node3D in _parts:
-		part.visible = true
+		part.visible = shown
 
 
 func set_scorched(active: bool) -> void:
 	for node: Node in _root.find_children("*", "MeshInstance3D", true, false):
 		if node.is_in_group(&"vehicle_art"):
 			(node as MeshInstance3D).material_override = _scorched if active else null
+	for wheels: MultiMeshInstance3D in _wheel_sets:
+		wheels.material_override = _scorched if active else _wheel_material
 
 
 # --- Binding --------------------------------------------------------------------------------------
@@ -164,15 +183,28 @@ func _bind_chassis(model: Node3D) -> void:
 	_body_material = FallbackVehicleMesh.build_material(_config, false)
 	var is_rival: bool = _root.is_light
 	var meshes: Dictionary[StringName, Mesh] = FallbackVehicleMesh.build_chassis(_config, is_rival)
-	var number: ArrayMesh = FallbackVehicleMesh.build_number(_config)
-	if number != null:
-		_add_mesh(chassis, number, _body_material).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_bare_mesh = _weld([meshes[NODE_CHASSIS], FallbackVehicleMesh.build_number(_config)], FallbackVehicleMesh.build_driver(_config))
+	meshes.erase(NODE_CHASSIS)
+	var pieces: Array[Mesh] = [_bare_mesh]
 	for key: StringName in meshes:
-		if key == NODE_CHASSIS:
-			chassis.mesh = meshes[key]
-			chassis.set_surface_override_material(0, _body_material)
-		else:
-			_add_mesh(_add_part(key), meshes[key], _body_material)
+		_add_mesh(_add_part(key), meshes[key], _body_material)
+		pieces.append(meshes[key])
+	_whole_mesh = _weld(pieces, null)
+	_chassis = chassis
+	chassis.mesh = _whole_mesh
+	chassis.set_surface_override_material(0, _body_material)
+	_show_parts(false)
+
+
+## One mesh is one draw call, two with its shadow; a car in pieces would be a dozen.
+func _weld(pieces: Array[Mesh], driver: Mesh) -> ArrayMesh:
+	var tool: SurfaceTool = SurfaceTool.new()
+	for piece: Mesh in pieces:
+		if piece != null:
+			tool.append_from(piece, 0, Transform3D.IDENTITY)
+	if driver != null:
+		tool.append_from(driver, 0, Transform3D(Basis.IDENTITY, _config.socket_driver))
+	return tool.commit()
 
 
 func _add_part(part_name: StringName) -> Node3D:
@@ -181,7 +213,37 @@ func _add_part(part_name: StringName) -> Node3D:
 	return holder
 
 
+## The pivots stay for effects that look for them.
+func _bind_wheel_sets() -> void:
+	_wheel_material = FallbackVehicleMesh.build_material(_config, true)
+	for axle: AxleConfig in _config.axles:
+		var multi: MultiMesh = MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = FallbackVehicleMesh.build_wheel(axle, _root.is_light)
+		multi.instance_count = axle.wheel_names.size()
+		multi.custom_aabb = AABB(Vector3(-1.4, -1.4, -2.4), Vector3(2.8, 2.8, 4.8))
+		var wheels: MultiMeshInstance3D = _add_multimesh(multi, _wheel_material)
+		if not _root.is_light:
+			wheels.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_wheel_sets.append(wheels)
+		for wheel_name: StringName in axle.wheel_names:
+			_wheels[wheel_name] = _ensure(wheel_name, Node3D.new())
+			fallbacks_used.append(String(wheel_name))
+
+
+func _add_multimesh(multi: MultiMesh, material: Material) -> MultiMeshInstance3D:
+	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	node.multimesh = multi
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root.add_child(node)
+	return node
+
+
 func _bind_wheels(model: Node3D) -> void:
+	if model == null:
+		_bind_wheel_sets()
+		return
 	for axle: AxleConfig in _config.axles:
 		var fallback: ArrayMesh = null
 		for i: int in axle.wheel_names.size():
@@ -225,10 +287,6 @@ func _bind_sockets(model: Node3D) -> void:
 			node.position = _model_yaw * placement.origin
 		else:
 			node.position = defaults[socket_name]
-	if fallbacks_used.has(String(NODE_CHASSIS)):
-		var driver: ArrayMesh = FallbackVehicleMesh.build_driver(_config)
-		if driver != null:
-			_add_mesh(_sockets[&"Socket_Driver"], driver, _body_material)
 
 
 func _bind_hull(model: Node3D) -> void:

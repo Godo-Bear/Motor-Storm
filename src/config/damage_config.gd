@@ -11,6 +11,8 @@ extends Resource
 @export var severity_window: float = 0.05
 ## Normalised damage at which each cosmetic stage begins.
 @export var stage_thresholds: PackedFloat32Array = PackedFloat32Array([0.15, 0.4, 0.7])
+## Damage from standing right in another car's explosion; less further away. 1 wrecks a fresh car.
+@export var blast_damage: float = 1.6
 @export var hits_that_detach: float = 7.0
 @export var crash_tumble_rate: float = 3.2
 @export var wreck_linear_damp: float = 0.25

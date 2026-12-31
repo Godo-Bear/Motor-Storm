@@ -96,7 +96,7 @@ All handling numbers are data. Nothing below needs a code change.
 Print acceleration, braking, cornering, jump and cooling figures after a change:
 
 ```bash
-godot --headless --fixed-fps 120 --script tools/handling_report.gd
+godot --headless --fixed-fps 60 --script tools/handling_report.gd
 ```
 
 ## Test
@@ -106,11 +106,11 @@ godot --headless --import
 ```
 
 ```bash
-godot --headless --fixed-fps 120 --script tests/run_tests.gd
+godot --headless --fixed-fps 60 --script tests/run_tests.gd
 ```
 
 ```bash
-godot --headless --fixed-fps 120 --script tests/app_tests.gd
+godot --headless --fixed-fps 60 --script tests/app_tests.gd
 ```
 
 The first suite drives the real scene through every driving mechanic; the second covers the tour, saves, upgrades, stunts, split screen, changing tracks, uploads, touch controls and every track. Add `-- lap gap` to run only tests whose names contain those words.
@@ -125,6 +125,9 @@ node tests/server/rooms.mjs ws://127.0.0.1:8787
 
 `InputProvider` → `VehicleController` → `SuspensionSolver` / `Powertrain` / `SteeringSystem` / `AirControl` → `HeatBoostSystem` → `DamageSystem`, with `TerrainSurfaceSampler` answering what is under each wheel.
 
+- A lap counts once a car has driven through at least half of its checkpoints, in any order, so shortcuts are fine and circling the finish line is not.
+- The simulation runs 60 times a second. Rivals far from every camera are calculated 30 times a second with the same forces; `full_rate_distance` in `data/game/quality_*.tres` sets how far.
+- An exploding car damages others within `explosion_radius`; `blast_damage` in the vehicle file sets how much.
 - A provider returns one `InputFrame` per tick. Player, rivals and tests share it, so rivals obey the same physics and heat. There is no rubber-banding.
 - Camera, HUD, audio, particles and slow motion only listen to the vehicle's signals. The simulation never reads them.
 - `src/game/race_game.gd` wires up one race; `src/app/app.gd` and `src/app/pages/` run the menus and tour around it.
@@ -134,7 +137,7 @@ node tests/server/rooms.mjs ws://127.0.0.1:8787
 Race a whole field without a player and see times and wrecks:
 
 ```bash
-godot --headless --fixed-fps 120 --script tools/race_check.gd -- amazon_mudline
+godot --headless --fixed-fps 60 --script tools/race_check.gd -- amazon_mudline
 ```
 
 Custom 3D models: see [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md).

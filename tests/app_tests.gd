@@ -205,8 +205,9 @@ func load_race(setup: RaceSetup) -> RaceGame:
 	return game
 
 
+## Waits in units of 1/120 s, whatever rate the physics runs at.
 func ticks(count: int) -> void:
-	for i: int in count:
+	for i: int in maxi(count * Engine.physics_ticks_per_second / 120, 1):
 		await physics_frame
 
 
@@ -418,6 +419,33 @@ func test_tracks_change_as_the_race_goes_on() -> void:
 		check(game.evolution.storm == 0.0 and game.track.closed_detours.size() == closed, "%s resets" % id)
 		game.free()
 		await process_frame
+
+
+func test_explosions_hurt_cars_nearby() -> void:
+	var setup: RaceSetup = RaceSetup.new()
+	setup.rivals = RaceSetup.load_pack().slice(0, 3)
+	var game: RaceGame = await load_race(setup)
+	game.begin_race()
+	await ticks(400)
+	var middle: Transform3D = game.vehicle.global_transform
+	var places: Array[Vector3] = [Vector3(2.8, 0, 0), Vector3(0, 0, 7.0), Vector3(0, 0, 25.0)]
+	for i: int in 3:
+		var car: VehicleController = game.rivals[i]
+		car.input_provider = null
+		car.restart(game.track.sampler.settle_on_ground(middle.translated_local(places[i]), car.ride_height()))
+		car._protection = 0.0
+	game.vehicle.explode()
+	await ticks(4)
+	check(game.rivals[0].is_wrecked(), "right beside it: wrecked, damage %.2f" % game.rivals[0].damage_system.damage)
+	check(not game.rivals[1].is_wrecked() and game.rivals[1].damage_system.damage > 0.2, "a little away: hurt %.2f" % game.rivals[1].damage_system.damage)
+	check(game.rivals[2].damage_system.damage == 0.0, "far away: fine")
+	# Online, only the owner of a car may hurt it.
+	var remote: VehicleController = game.rivals[2]
+	remote.puppet = NetPuppet.new()
+	remote.take_blast(Vector3.UP, 1.0)
+	check(remote.damage_system.damage == 0.0 and not remote.is_wrecked(), "remote cars are left to their owner")
+	game.free()
+	await process_frame
 
 
 # --- Two players and online -----------------------------------------------------------------------
