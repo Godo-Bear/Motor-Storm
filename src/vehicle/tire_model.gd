@@ -17,13 +17,15 @@ static func load_factor(load: float, tire: TireConfig) -> float:
 	return pow(load / tire.reference_load, -tire.load_sensitivity)
 
 
-## Returns (longitudinal, lateral) force for the given slip state.
-static func combined_force(slip_ratio: float, slip_tangent: float, load: float, tire: TireConfig, grip: float) -> Vector2:
-	var normalised: Vector2 = Vector2(
-		slip_ratio / tire.peak_slip_ratio,
-		slip_tangent / tan(deg_to_rad(tire.peak_slip_angle_deg)))
+## Largest force this tire can carry right now, before friction coefficients.
+static func capacity(load: float, tire: TireConfig, grip: float) -> float:
+	return load * load_factor(load, tire) * grip
+
+
+## Returns (longitudinal, lateral) force. Slip is in units of peaks: 1 = most grip.
+static func combined_force(normalised: Vector2, limit: float, tire: TireConfig) -> Vector2:
 	var magnitude: float = normalised.length()
 	if magnitude < 0.00001:
 		return Vector2.ZERO
-	var force: float = grip_curve(magnitude, tire.slide_grip, tire.slide_falloff) * load * load_factor(load, tire) * grip
-	return normalised / magnitude * force * Vector2(tire.mu_longitudinal, tire.mu_lateral)
+	var force: float = grip_curve(magnitude, tire.slide_grip, tire.slide_falloff) * limit
+	return Vector2(normalised.x * tire.mu_longitudinal, normalised.y * tire.mu_lateral) * (force / magnitude)

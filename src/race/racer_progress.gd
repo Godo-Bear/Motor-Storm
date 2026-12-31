@@ -3,6 +3,11 @@ extends RefCounted
 ## Race state of one vehicle.
 
 var vehicle: VehicleController
+var id: StringName = &"player"
+var display_name: String = "YOU"
+var color: Color = Color.WHITE
+var is_player: bool = true
+
 var next_gate: int = 1
 var lap: int = 1
 var lap_time: float = 0.0
@@ -11,6 +16,10 @@ var last_lap: float = 0.0
 var best_lap: float = 0.0
 var finished: bool = false
 var gates_passed: int = 0
+## 1 = leading. Kept fresh by RaceManager.
+var place: int = 1
+## Distance along the route, for ranking and direction hints.
+var along: float = 0.0
 var out_of_bounds_time: float = 0.0
 var last_position: Vector3
 var skip_segment: bool = true

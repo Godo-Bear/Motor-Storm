@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="QualityProfile" format=3]
+
+[ext_resource type="Script" path="res://src/config/quality_profile.gd" id="main"]
+
+[resource]
+script = ExtResource("main")
+id = &"high"
+label = "HIGH"
+max_lines = 1440
+msaa = 1
+shadows = true
+shadow_size = 2048
+shadow_distance = 150.0
+glow = true
+fine_ground = true
+scatter_density = 1.0
+particle_ratio = 1.0
+far_plane = 1400.0

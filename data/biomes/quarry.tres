@@ -1,0 +1,86 @@
+[gd_resource type="Resource" script_class="BiomeConfig" format=3]
+
+[ext_resource type="Script" path="res://src/config/biome_config.gd" id="main"]
+[ext_resource type="Script" path="res://src/config/scatter_rule.gd" id="rule"]
+
+[sub_resource type="Resource" id="pebble_0"]
+script = ExtResource("rule")
+prop = &"pebble"
+count = 1300
+size = Vector2(0.08, 0.42)
+clearance = 0.0
+casts_shadow = false
+
+[sub_resource type="Resource" id="shrub_1"]
+script = ExtResource("rule")
+prop = &"shrub"
+count = 220
+size = Vector2(0.5, 1.2)
+clearance = 4.0
+avoid_surfaces = Array[StringName]([&"mud", &"rock"])
+tint_a = Color(0.8, 0.85, 0.7, 1)
+tint_b = Color(1, 1, 0.8, 1)
+
+[sub_resource type="Resource" id="barrel_2"]
+script = ExtResource("rule")
+prop = &"barrel"
+count = 60
+size = Vector2(0.95, 1.05)
+clearance = 2.5
+avoid_surfaces = Array[StringName]([&"mud", &"rock"])
+collider_radius = 0.3
+collider_height = 0.9
+
+[sub_resource type="Resource" id="dead_tree_3"]
+script = ExtResource("rule")
+prop = &"dead_tree"
+count = 40
+size = Vector2(0.9, 1.7)
+size_bias = 1.0
+clearance = 6.0
+collider_radius = 0.18
+collider_height = 2.4
+
+[resource]
+script = ExtResource("main")
+id = &"quarry"
+display_name = "Industrial Quarry"
+loading_text = "BLASTING THE SUPERPIT..."
+ambient_heat = 0.14
+ambient_heat_scale = 1.12
+ground_surface = &"gravel"
+brush_surface = &"sand"
+shoulder_surface = &"gravel"
+brush_threshold = 0.1
+cliff_slope = 0.6
+ground_a = Color(0.66, 0.43, 0.27, 1)
+ground_b = Color(0.5, 0.3, 0.18, 1)
+brush_tint = Color(0.72, 0.53, 0.34, 1)
+road_a = Color(0.62, 0.47, 0.36, 1)
+road_b = Color(0.44, 0.32, 0.24, 1)
+plain_color = Color(0.56, 0.33, 0.19, 1)
+rock_a = Color(0.66, 0.39, 0.22, 1)
+rock_b = Color(0.4, 0.23, 0.15, 1)
+rock_c = Color(0.82, 0.67, 0.48, 1)
+strata = 0.85
+cover_color = Color(0.66, 0.43, 0.27, 1)
+cover = 0.4
+water_shallow = Color(0.22, 0.52, 0.48, 1)
+water_deep = Color(0.04, 0.32, 0.36, 1)
+sky_zenith = Color(0.09, 0.29, 0.62, 1)
+sky_middle = Color(0.4, 0.6, 0.8, 1)
+sky_horizon = Color(0.9, 0.84, 0.74, 1)
+sky_ground = Color(0.5, 0.3, 0.18, 1)
+sun_glow = Color(1, 0.78, 0.5, 1)
+cloud_color = Color(1, 0.96, 0.9, 1)
+cloud_cover = 0.22
+sun_angles = Vector2(-46, 120)
+sun_color = Color(1, 0.93, 0.8, 1)
+sun_energy = 1.85
+ambient_energy = 0.9
+fog_color = Color(0.86, 0.76, 0.64, 1)
+fog_energy = 0.9
+fog_density = 0.0012
+horizon = 2
+dust_color = Color(0.8, 0.58, 0.42, 1)
+scatter = Array[ExtResource("rule")]([SubResource("pebble_0"), SubResource("shrub_1"), SubResource("barrel_2"), SubResource("dead_tree_3")])

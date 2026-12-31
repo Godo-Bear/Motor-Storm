@@ -2,7 +2,7 @@ extends SceneTree
 ## Prints handling numbers for tuning:
 ##   godot --headless --fixed-fps 120 --script tools/handling_report.gd
 
-var game: Milestone1Game
+var game: RaceGame
 var car: VehicleController
 var driver: ScriptedInput
 

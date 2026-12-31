@@ -2,13 +2,18 @@ class_name ParticleFactory
 extends RefCounted
 ## Turns ParticleProfile data into ready GPU emitters. Materials are shared per profile.
 
+## Local soil colour, applied to profiles that kick up the ground itself.
+const SOIL_PROFILES: Array[StringName] = [&"dust", &"sand", &"gravel", &"landing_dust"]
+
+var dust_color: Color = Color(0.8, 0.56, 0.38)
+
 var _textures: Dictionary[StringName, Texture2D] = {}
 var _draw_materials: Dictionary[StringName, StandardMaterial3D] = {}
 
 
 func create(profile: ParticleProfile, one_shot: bool = false) -> GPUParticles3D:
 	var particles: GPUParticles3D = GPUParticles3D.new()
-	particles.amount = profile.amount
+	particles.amount = maxi(roundi(profile.amount * QualityDirector.particle_ratio), 4)
 	particles.lifetime = profile.lifetime
 	particles.one_shot = one_shot
 	particles.explosiveness = 0.92 if one_shot else 0.0
@@ -55,12 +60,19 @@ func _process_material(profile: ParticleProfile) -> ParticleProcessMaterial:
 	growth_texture.curve = growth
 	material.scale_curve = growth_texture
 	var gradient: Gradient = Gradient.new()
-	gradient.set_color(0, profile.color)
-	gradient.set_color(1, profile.fade_color)
+	gradient.set_color(0, _soil(profile, profile.color))
+	gradient.set_color(1, _soil(profile, profile.fade_color))
 	var ramp: GradientTexture1D = GradientTexture1D.new()
 	ramp.gradient = gradient
 	material.color_ramp = ramp
 	return material
+
+
+func _soil(profile: ParticleProfile, color: Color) -> Color:
+	if not SOIL_PROFILES.has(profile.id):
+		return color
+	var shade: float = 0.55 if profile.id == &"gravel" else 1.0
+	return Color(dust_color * shade, color.a)
 
 
 func _draw_material(profile: ParticleProfile) -> StandardMaterial3D:

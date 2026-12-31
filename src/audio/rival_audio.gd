@@ -1,0 +1,35 @@
+class_name RivalAudio
+extends AudioStreamPlayer3D
+## One positional engine loop per rival, silent when far away.
+
+const SILENT_DISTANCE: float = 90.0
+
+var vehicle: VehicleController
+var _base_rpm: float = 4300.0
+
+
+func follow(target: VehicleController, library: AudioLibrary) -> void:
+	vehicle = target
+	var loop: int = library.engine_loops.size() / 2
+	_base_rpm = library.engine_loop_rpm[loop]
+	var source: AudioStreamWAV = (load(VehicleAudio.AUDIO_PATH % library.engine_loops[loop]) as AudioStreamWAV).duplicate() as AudioStreamWAV
+	source.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	source.loop_end = roundi(source.get_length() * source.mix_rate)
+	stream = source
+	unit_size = 7.0
+	max_distance = SILENT_DISTANCE
+	volume_db = library.rival_volume_db
+
+
+func _process(_delta: float) -> void:
+	if vehicle == null:
+		return
+	global_position = vehicle.global_position
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	var audible: bool = camera != null and not vehicle.is_wrecked() and camera.global_position.distance_to(global_position) < SILENT_DISTANCE
+	if audible != playing:
+		if audible:
+			play()
+		else:
+			stop()
+	pitch_scale = clampf(vehicle.powertrain.rpm / _base_rpm, 0.4, 2.2) * lerpf(0.6, 1.0, Engine.time_scale)

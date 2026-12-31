@@ -80,3 +80,33 @@ func closest_distance(position: Vector3) -> float:
 			best = distance
 			best_index = i
 	return best_index * SPACING
+
+
+## Cheap version of closest_distance for something that was at last_along a moment ago.
+func follow(position: Vector3, last_along: float) -> float:
+	const REACH: int = 22
+	const LOST: float = 45.0
+	var center: int = index_at(last_along)
+	var count: int = points.size()
+	var best: float = INF
+	var best_index: int = center
+	for offset: int in range(-REACH, REACH + 1):
+		var i: int = posmod(center + offset, count)
+		var dx: float = points[i].x - position.x
+		var dz: float = points[i].z - position.z
+		var distance: float = dx * dx + dz * dz
+		if distance < best:
+			best = distance
+			best_index = i
+	return best_index * SPACING if best < LOST * LOST else closest_distance(position)
+
+
+## Metres right of the centreline.
+func lateral_at(position: Vector3, along: float) -> float:
+	var i: int = index_at(along)
+	return (position.x - points[i].x) * -tangents[i].y + (position.z - points[i].z) * tangents[i].x
+
+
+## Distance still to drive from one point of the lap to another.
+func distance_ahead(from: float, to: float) -> float:
+	return fposmod(to - from, length)

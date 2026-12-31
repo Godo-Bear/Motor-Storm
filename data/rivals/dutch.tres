@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RivalConfig" format=3]
+
+[ext_resource type="Script" path="res://src/config/rival_config.gd" id="main"]
+
+[resource]
+script = ExtResource("main")
+id = &"dutch"
+display_name = "Dutch"
+personality = 2
+tagline = "Smooth hands, cold engine."
+body = &"truck"
+paint_color = Color(1, 0.70, 0.04, 1)
+accent_color = Color(0.08, 0.09, 0.12, 1)
+number = 4
+pace = 1.03
+lane = 0.0
+shortcut_appetite = 0.3
+water_appetite = 0.6
+boost_ceiling = 0.62
+boost_floor = 0.3
+aggression = 0.0

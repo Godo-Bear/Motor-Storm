@@ -1,0 +1,101 @@
+[gd_resource type="Resource" script_class="BiomeConfig" format=3]
+
+[ext_resource type="Script" path="res://src/config/biome_config.gd" id="main"]
+[ext_resource type="Script" path="res://src/config/scatter_rule.gd" id="rule"]
+
+[sub_resource type="Resource" id="pebble_0"]
+script = ExtResource("rule")
+prop = &"pebble"
+count = 350
+size = Vector2(0.08, 0.42)
+clearance = 0.0
+casts_shadow = false
+
+[sub_resource type="Resource" id="jungle_tree_1"]
+script = ExtResource("rule")
+prop = &"jungle_tree"
+count = 520
+size = Vector2(0.8, 1.45)
+size_bias = 1.0
+clearance = 11.0
+grove = 0.35
+avoid_surfaces = Array[StringName]([&"mud", &"rock"])
+max_slope = 0.7
+tint_a = Color(0.8, 1, 0.75, 1)
+tint_b = Color(1.1, 1.05, 0.8, 1)
+collider_radius = 0.42
+collider_height = 6.0
+sectors = 4
+
+[sub_resource type="Resource" id="palm_2"]
+script = ExtResource("rule")
+prop = &"palm"
+count = 170
+size = Vector2(0.85, 1.35)
+size_bias = 1.0
+clearance = 10.0
+avoid_surfaces = Array[StringName]([&"mud", &"rock"])
+tint_a = Color(0.85, 1, 0.8, 1)
+tint_b = Color(1.05, 1, 0.8, 1)
+collider_radius = 0.24
+collider_height = 6.0
+sectors = 3
+
+[sub_resource type="Resource" id="fern_3"]
+script = ExtResource("rule")
+prop = &"fern"
+count = 1500
+size = Vector2(0.7, 1.7)
+clearance = 2.0
+avoid_surfaces = Array[StringName]([&"mud", &"rock"])
+tint_a = Color(0.8, 1, 0.7, 1)
+tint_b = Color(1.15, 1.1, 0.8, 1)
+casts_shadow = false
+sectors = 4
+
+[resource]
+script = ExtResource("main")
+id = &"jungle"
+display_name = "Dense Jungle"
+loading_text = "CUTTING THROUGH THE JUNGLE..."
+ambient_heat = 0.12
+ambient_heat_scale = 1.08
+ground_surface = &"grass"
+brush_surface = &"grass"
+road_surface = &"packed_dirt"
+shoulder_surface = &"gravel"
+brush_threshold = -0.15
+ground_a = Color(0.3, 0.27, 0.13, 1)
+ground_b = Color(0.18, 0.2, 0.08, 1)
+brush_tint = Color(0.17, 0.29, 0.07, 1)
+road_a = Color(0.55, 0.29, 0.15, 1)
+road_b = Color(0.36, 0.17, 0.09, 1)
+mud_a = Color(0.24, 0.125, 0.065, 1)
+mud_b = Color(0.12, 0.06, 0.035, 1)
+plain_color = Color(0.13, 0.22, 0.07, 1)
+rock_a = Color(0.3, 0.29, 0.25, 1)
+rock_b = Color(0.16, 0.16, 0.14, 1)
+rock_c = Color(0.42, 0.41, 0.35, 1)
+strata = 0.0
+cover_color = Color(0.14, 0.25, 0.06, 1)
+cover = 0.85
+water_shallow = Color(0.34, 0.27, 0.15, 1)
+water_deep = Color(0.1, 0.13, 0.07, 1)
+sky_zenith = Color(0.3, 0.46, 0.56, 1)
+sky_middle = Color(0.6, 0.71, 0.72, 1)
+sky_horizon = Color(0.86, 0.88, 0.8, 1)
+sky_ground = Color(0.15, 0.2, 0.1, 1)
+sun_glow = Color(1, 0.88, 0.62, 1)
+cloud_color = Color(0.93, 0.94, 0.92, 1)
+cloud_cover = 0.72
+sun_angles = Vector2(-52, -40)
+sun_color = Color(1, 0.95, 0.8, 1)
+sun_energy = 1.5
+ambient_energy = 0.95
+fog_color = Color(0.7, 0.77, 0.7, 1)
+fog_energy = 0.85
+fog_density = 0.0032
+weather = 2
+horizon = 2
+dust_color = Color(0.56, 0.36, 0.24, 1)
+scatter = Array[ExtResource("rule")]([SubResource("pebble_0"), SubResource("jungle_tree_1"), SubResource("palm_2"), SubResource("fern_3")])

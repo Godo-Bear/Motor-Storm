@@ -35,6 +35,61 @@ func triangle(a: Vector3, b: Vector3, c: Vector3) -> void:
 		_tool.add_vertex(point)
 
 
+## Foliage face: UV.y carries height along the leaf for colour and wind sway.
+func leaf_triangle(a: Vector3, b: Vector3, c: Vector3, root: float, tip: float) -> void:
+	var normal: Vector3 = (c - a).cross(b - a).normalized()
+	if normal.y < 0.0:
+		normal = -normal
+	for corner: int in 3:
+		_tool.set_normal(normal)
+		_tool.set_uv(Vector2(0.0, tip if corner == 2 else root))
+		_tool.add_vertex([a, b, c][corner])
+
+
+func leaf_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, near: float, far: float) -> void:
+	var normal: Vector3 = (c - a).cross(b - a).normalized()
+	if normal.y < 0.0:
+		normal = -normal
+	for corner: Array in [[a, near], [b, near], [c, far], [a, near], [c, far], [d, far]]:
+		_tool.set_normal(normal)
+		_tool.set_uv(Vector2(0.0, corner[1]))
+		_tool.add_vertex(corner[0])
+
+
+## Lumpy canopy ball with soft, outward-facing normals.
+func leaf_blob(center: Vector3, radius: float, seed_value: int, squash: Vector3) -> void:
+	const RINGS: int = 5
+	const SIDES: int = 9
+	var noise: FastNoiseLite = FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 1.1
+	var place: Callable = func(ring: int, side: int) -> Vector3:
+		var pitch: float = PI * ring / RINGS - PI * 0.5
+		var yaw: float = TAU * (side + 0.5 * (ring % 2)) / SIDES
+		var d: Vector3 = Vector3(cos(pitch) * cos(yaw), sin(pitch), cos(pitch) * sin(yaw))
+		return d * (1.0 + noise.get_noise_3dv(d * 1.7) * 0.6)
+	for ring: int in RINGS:
+		for side: int in SIDES:
+			var a: Vector3 = place.call(ring, side)
+			var b: Vector3 = place.call(ring, side + 1)
+			var c: Vector3 = place.call(ring + 1, side + 1)
+			var d: Vector3 = place.call(ring + 1, side)
+			for point: Vector3 in [a, d, c, a, c, b]:
+				_tool.set_normal(point.normalized())
+				_tool.set_uv(Vector2(0.0, clampf(point.y * 0.5 + 0.5, 0.0, 1.0)))
+				_tool.add_vertex(center + point * squash * radius)
+
+
+## Flat outline (clockwise seen from +Z) given thickness along Z.
+func prism(outline: PackedVector3Array, thickness: float) -> void:
+	var front: PackedVector3Array = PackedVector3Array()
+	var back: PackedVector3Array = PackedVector3Array()
+	for point: Vector3 in outline:
+		front.append(point + Vector3.FORWARD * thickness * 0.5)
+		back.append(point + Vector3.BACK * thickness * 0.5)
+	loft([front, back])
+
+
 ## Corners in clockwise order seen from outside.
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	triangle(a, b, c)

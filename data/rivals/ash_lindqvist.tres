@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RivalConfig" format=3]
+
+[ext_resource type="Script" path="res://src/config/rival_config.gd" id="main"]
+
+[resource]
+script = ExtResource("main")
+id = &"ash_lindqvist"
+display_name = "Ash Lindqvist"
+personality = 2
+tagline = "Learned on ice. Slides on everything."
+body = &"rally"
+paint_color = Color(0.93, 0.94, 0.95, 1)
+accent_color = Color(0.88, 0.14, 0.12, 1)
+number = 52
+pace = 1.01
+lane = -0.15
+shortcut_appetite = 0.5
+water_appetite = 0.4
+boost_ceiling = 0.66
+boost_floor = 0.32
+aggression = 0.1

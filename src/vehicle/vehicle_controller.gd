@@ -27,6 +27,13 @@ const WRECK_SKIP_TIME: float = 0.7
 
 @export var config: VehicleConfig
 @export var input_provider: InputProvider
+## Physics ticks per simulation step. 1 = 120 Hz for the player, 2 = 60 Hz for rivals. Forces hold
+## steady between steps, so the solver and tuning are identical either way.
+## Rivals: one ray per wheel, fewer solver steps and lighter art.
+@export var is_light: bool = false
+@export_range(1, 2) var simulation_interval: int = 1
+## Tick offset that spreads a field of rivals over different frames.
+@export var simulation_phase: int = 0
 
 var sampler: TerrainSurfaceSampler
 var controls_enabled: bool = true
@@ -52,8 +59,14 @@ var ground_normal: Vector3 = Vector3.UP
 var chassis_touching: bool = false
 
 var _force_sum: Vector3 = Vector3.ZERO
+var _torque_sum: Vector3 = Vector3.ZERO
+var _center: Vector3 = Vector3.ZERO
+var _step_delta: float = 0.0
+var _touch_latch: bool = false
 var _previous_velocity: Vector3 = Vector3.ZERO
 var _contact_point: Vector3
+## Last thing the chassis touched.
+var contact_collider: Object
 var _contact_normal: Vector3 = Vector3.UP
 var _instability: float = 0.0
 var _protection: float = 0.0
@@ -94,6 +107,10 @@ func _ready() -> void:
 	suspension = SuspensionSolver.new(config, self, assets.wheel_pivot_overrides)
 	assets.attach_links(suspension.wheels)
 	powertrain = Powertrain.new(config)
+	if is_light:
+		suspension.use_single_ray()
+		powertrain.substeps = maxi(powertrain.substeps / 2, 1)
+		continuous_cd = false
 	steering = SteeringSystem.new(config)
 	air = AirControl.new(config)
 	stunts = StuntTracker.new(config)
@@ -115,19 +132,19 @@ func forward_speed() -> float:
 
 
 func velocity_at(point: Vector3) -> Vector3:
-	return linear_velocity + angular_velocity.cross(point - to_global(center_of_mass))
+	return linear_velocity + angular_velocity.cross(point - _center)
 
 
 ## Applies a force at a world position and records it so collisions can be told apart from driving.
 func push(force: Vector3, point: Vector3) -> void:
 	_force_sum += force
-	apply_force(force, point - global_position)
+	_torque_sum += (point - _center).cross(force)
 
 
 ## Applies an angular acceleration (world space) independent of the vehicle's inertia.
 func spin(angular_acceleration: Vector3) -> void:
 	var basis: Basis = global_transform.basis
-	apply_torque(basis * ((angular_acceleration * basis) * config.inertia))
+	_torque_sum += basis * ((angular_acceleration * basis) * config.inertia)
 
 
 func is_airborne() -> bool:
@@ -189,6 +206,15 @@ func _physics_process(delta: float) -> void:
 	if sampler == null:
 		return
 	tick += 1
+	_step_delta += delta
+	_touch_latch = _touch_latch or chassis_touching
+	if not _has_pending_transform and (tick + simulation_phase) % simulation_interval != 0:
+		return
+	delta = _step_delta
+	_step_delta = 0.0
+	chassis_touching = _touch_latch
+	_touch_latch = false
+	_center = to_global(center_of_mass)
 	_clock += delta
 	phase_time += delta
 	_protection = maxf(_protection - delta, 0.0)
@@ -211,10 +237,13 @@ func _physics_process(delta: float) -> void:
 
 	_process_collisions(delta)
 	_force_sum = Vector3.ZERO
+	_torque_sum = Vector3.ZERO
 	if is_wrecked():
 		_step_wreck(delta)
 	else:
 		_step_driving(input, delta)
+	constant_force = _force_sum
+	constant_torque = _torque_sum
 	_previous_velocity = linear_velocity
 	assets.update_wheels(suspension.wheels)
 
@@ -309,7 +338,7 @@ func _update_surroundings() -> void:
 func _apply_body_forces() -> void:
 	var speed: float = linear_velocity.length()
 	const HALF_AIR_DENSITY: float = 0.6
-	var center: Vector3 = to_global(center_of_mass)
+	var center: Vector3 = _center
 	if speed > 0.1:
 		push(-linear_velocity * speed * HALF_AIR_DENSITY * config.drag_area, center)
 	if suspension.grounded_count > 0 and not is_wrecked():
@@ -399,6 +428,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if chassis_touching:
 		_contact_point = state.get_contact_collider_position(0)
 		_contact_normal = state.get_contact_local_normal(0)
+		contact_collider = state.get_contact_collider_object(0)
 
 
 func _enter_wreck(new_phase: Phase) -> void:
@@ -512,7 +542,11 @@ func _apply_pending_transform() -> void:
 	angular_velocity = Vector3.ZERO
 	_previous_velocity = linear_velocity
 	_force_sum = Vector3.ZERO
+	_torque_sum = Vector3.ZERO
+	constant_force = Vector3.ZERO
+	constant_torque = Vector3.ZERO
 	chassis_touching = false
+	_touch_latch = false
 	for wheel: WheelState in suspension.wheels:
 		wheel.reset()
 		wheel.angular_velocity = _pending_speed / wheel.axle.wheel_radius

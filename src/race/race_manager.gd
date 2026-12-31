@@ -10,6 +10,8 @@ signal lap_completed(racer: RacerProgress, time: float, is_best: bool)
 signal race_finished(racer: RacerProgress, wrecked: bool)
 signal out_of_bounds_changed(racer: RacerProgress, seconds_left: float)
 
+const RANK_INTERVAL: int = 12
+
 enum State { IDLE, COUNTDOWN, RACING }
 
 @export var countdown_seconds: int = 3
@@ -22,6 +24,10 @@ var lap_count: int = 3
 var _countdown: float = 0.0
 var _limit: float = INF
 var _grace: float = 3.0
+var _route: TrackRoute
+var _gate_along: PackedFloat32Array = PackedFloat32Array()
+var _rank_timer: int = 0
+var _finishers: int = 0
 
 
 func setup(track: TrackBuilder) -> void:
@@ -33,6 +39,8 @@ func setup(track: TrackBuilder) -> void:
 		gates.append({
 			"name": row["name"], "center": Vector3(row["x"], 0, row["z"]),
 			"forward": forward, "right": forward.cross(Vector3.UP), "half_width": row["half_width"]})
+		_gate_along.append(track.route.closest_distance(Vector3(row["x"], 0, row["z"])))
+	_route = track.route
 
 
 func add_racer(vehicle: VehicleController) -> RacerProgress:
@@ -44,6 +52,9 @@ func add_racer(vehicle: VehicleController) -> RacerProgress:
 func start(with_countdown: bool = true) -> void:
 	for racer: RacerProgress in racers:
 		racer.reset()
+		racer.along = _route.closest_distance(racer.vehicle.global_position)
+	_finishers = 0
+	_rank()
 	if with_countdown:
 		state = State.COUNTDOWN
 		_countdown = countdown_seconds
@@ -76,6 +87,10 @@ func _physics_process(delta: float) -> void:
 			countdown_changed.emit(after)
 	for racer: RacerProgress in racers:
 		_update_racer(racer, delta)
+	_rank_timer += 1
+	if _rank_timer >= RANK_INTERVAL:
+		_rank_timer = 0
+		_rank()
 
 
 func _update_racer(racer: RacerProgress, delta: float) -> void:
@@ -120,9 +135,56 @@ func _pass_gate(racer: RacerProgress) -> void:
 	lap_completed.emit(racer, racer.last_lap, is_best)
 	if racer.lap >= lap_count:
 		racer.finished = true
+		_finishers += 1
+		racer.place = _finishers
 		race_finished.emit(racer, racer.vehicle.is_wrecked())
 	else:
 		racer.lap += 1
+
+
+## Finished cars keep their place; the rest are ordered by gates passed, then distance to the next.
+func _rank() -> void:
+	for racer: RacerProgress in racers:
+		racer.along = _route.follow(racer.vehicle.global_position, racer.along)
+	var order: Array[RacerProgress] = racers.filter(func(r: RacerProgress) -> bool: return not r.finished)
+	order.sort_custom(func(a: RacerProgress, b: RacerProgress) -> bool:
+		if a.gates_passed != b.gates_passed:
+			return a.gates_passed > b.gates_passed
+		return distance_to_gate(a) < distance_to_gate(b))
+	for i: int in order.size():
+		order[i].place = _finishers + i + 1
+
+
+func distance_to_gate(racer: RacerProgress) -> float:
+	var ahead: float = _route.distance_ahead(racer.along, _gate_along[racer.next_gate])
+	# Level with the gate but not through it yet reads as nearly a whole lap; treat it as arriving.
+	return 0.0 if ahead > _route.length * 0.92 else ahead
+
+
+## How far the racer has driven past a gate without going through it; 0 while on course.
+func distance_past_missed_gate(racer: RacerProgress) -> float:
+	var previous: float = _gate_along[posmod(racer.next_gate - 1, gates.size())]
+	var segment: float = _route.distance_ahead(previous, _gate_along[racer.next_gate])
+	return maxf(_route.distance_ahead(racer.along, _gate_along[racer.next_gate]) - segment, 0.0) if racer.gates_passed > 0 else 0.0
+
+
+## Finishing order with times. Cars still racing get the time they are on course for.
+func classification() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var total: float = lap_count * _route.length
+	for racer: RacerProgress in racers:
+		var time: float = racer.total_time
+		if not racer.finished:
+			var gates_left: int = lap_count * gates.size() - racer.gates_passed
+			var left: float = clampf((gates_left - 1) * _route.length / gates.size() + distance_to_gate(racer), 1.0, total)
+			time += left / maxf((total - left) / maxf(time, 1.0), 12.0)
+		rows.append({"id": racer.id, "name": racer.display_name, "color": racer.color, "is_player": racer.is_player,
+			"place": racer.place, "time": time, "best_lap": racer.best_lap, "finished": racer.finished})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["place"] < b["place"])
+	# An estimate may never undercut someone who placed ahead.
+	for i: int in range(1, rows.size()):
+		rows[i]["time"] = maxf(rows[i]["time"], (rows[i - 1]["time"] as float) + 0.2)
+	return rows
 
 
 ## Only the extreme map edge recovers the player, after a grace period.

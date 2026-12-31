@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="BiomeConfig" format=3]
+
+[ext_resource type="Script" path="res://src/config/biome_config.gd" id="main"]
+[ext_resource type="Script" path="res://src/config/scatter_rule.gd" id="rule"]
+
+[sub_resource type="Resource" id="pebble_0"]
+script = ExtResource("rule")
+prop = &"pebble"
+count = 1500
+size = Vector2(0.08, 0.42)
+clearance = 0.0
+casts_shadow = false
+
+[sub_resource type="Resource" id="shrub_1"]
+script = ExtResource("rule")
+prop = &"shrub"
+count = 900
+size = Vector2(0.6, 1.5)
+clearance = 3.0
+brush_bias = 0.75
+avoid_surfaces = Array[StringName]([&"mud", &"rock"])
+tint_a = Color(0.85, 0.8, 0.7, 1)
+tint_b = Color(1, 0.98, 0.8, 1)
+
+[resource]
+script = ExtResource("main")
+id = &"red_rock"
+display_name = "Red-Rock Desert"
+loading_text = "BUILDING THE CANYON..."
+scatter = Array[ExtResource("rule")]([SubResource("pebble_0"), SubResource("shrub_1")])

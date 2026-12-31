@@ -14,6 +14,9 @@ enum VehicleClass { RALLY_CAR, DUNE_BUGGY, MOTORCYCLE, ATV, MONSTER_TRUCK, OFFRO
 @export var model_yaw_offset_deg: float = 0.0
 ## Read wheel pivot positions from the model instead of the axle data.
 @export var use_model_wheel_pivots: bool = false
+## Built-in body shape: buggy, rally, truck or baja. Looks only.
+@export var body: StringName = &"buggy"
+@export var race_number: int = 7
 @export var paint_color: Color = Color(1.0, 0.36, 0.05)
 @export var trim_color: Color = Color(0.06, 0.07, 0.08)
 @export var accent_color: Color = Color(0.95, 0.95, 0.9)

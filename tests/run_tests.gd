@@ -4,7 +4,7 @@ extends SceneTree
 
 const TICK: float = 1.0 / 120.0
 
-var game: Milestone1Game
+var game: RaceGame
 var car: VehicleController
 var driver: ScriptedInput
 var failures: int = 0
@@ -95,7 +95,7 @@ func test_data_files_are_valid() -> void:
 		ids.append(surface.id)
 		check(vfx.get_profile(surface.particle_id).id == surface.particle_id, "particle %s" % surface.particle_id)
 		check(ResourceLoader.exists(VehicleAudio.AUDIO_PATH % surface.audio_loop_id), "audio %s" % surface.audio_loop_id)
-	for required: StringName in [&"packed_dirt", &"gravel", &"sand", &"mud", &"rock", &"concrete", &"foliage", &"shallow_water", &"deep_water"]:
+	for required: StringName in [&"packed_dirt", &"gravel", &"sand", &"mud", &"rock", &"concrete", &"foliage", &"shallow_water", &"deep_water", &"grass", &"packed_snow", &"snow", &"ice"]:
 		check(ids.has(required), "missing surface %s" % required)
 
 

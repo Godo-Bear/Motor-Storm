@@ -1,13 +1,15 @@
 class_name TrackBuilder
 extends Node3D
 ## Builds a drivable open terrain from a track JSON: heightfield, surface map, collision and mesh.
-## The road is only a flattened, better-gripping strip; everything around it is legal ground.
+## Placements may say "near": [x, z] instead of x/z/heading: they snap to the road there and face
+## along it, with "side" metres to the right and "shift" metres further on. The road is only a flattened, better-gripping strip; everything around it is legal ground.
 
 @export_file("*.json") var track_file: String = "res://data/tracks/milestone1.json"
 @export var surfaces: SurfaceLibrary
 @export var terrain_material: ShaderMaterial
 
 var data: Dictionary
+var biome: BiomeConfig
 var route: TrackRoute
 var sampler: TerrainSurfaceSampler
 var terrain_body: StaticBody3D
@@ -24,12 +26,21 @@ var _lateral: PackedFloat32Array
 var _along: PackedFloat32Array
 var _rock: PackedFloat32Array
 var _mud: PackedFloat32Array
+var _ice: PackedFloat32Array
+## Metres from the road edge; large where no road is near.
+var _clearance: PackedFloat32Array
 
 
 static func load_track(path: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	assert(parsed is Dictionary, "Track file is not valid JSON: %s" % path)
-	return parsed
+	var track_data: Dictionary = parsed
+	# A variant names the track it is based on and lists only what differs.
+	if track_data.has("extends"):
+		var base: Dictionary = load_track(path.get_base_dir().path_join(track_data["extends"]))
+		base.merge(track_data, true)
+		return base
+	return track_data
 
 
 static func heading_vector(heading_deg: float) -> Vector3:
@@ -39,11 +50,16 @@ static func heading_vector(heading_deg: float) -> Vector3:
 
 func build(with_visuals: bool = true) -> void:
 	data = load_track(track_file)
+	biome = BiomeConfig.load_biome(data.get("biome", "red_rock"))
 	_cells = int(data["cells"])
 	_stride = _cells + 1
 	_cell = data["cell_size"]
 	_half = _cells * _cell * 0.5
 	route = TrackRoute.new(data["route"])
+	_place_on_route(data["gates"])
+	_place_on_route(data["stamps"])
+	_place_on_route(data.get("props", []))
+	_place_on_route([data["spawn"]])
 	for zone: Dictionary in data["water"]:
 		water_zones.append(WaterZone.from_dict(zone))
 
@@ -87,8 +103,31 @@ func road_weight_at(x: float, z: float) -> float:
 	return _road[_nearest(x, z)]
 
 
+## Metres from the nearest road edge, negative on the road.
+func road_clearance_at(x: float, z: float) -> float:
+	return _clearance[_nearest(x, z)]
+
+
 func extent() -> float:
 	return _half
+
+
+## Particle and sound ids are only prepared for surfaces that exist on this track.
+func used_surfaces() -> Array[SurfaceType]:
+	var seen: PackedByteArray = PackedByteArray()
+	seen.resize(surfaces.surfaces.size())
+	for index: int in _surface:
+		seen[index] = 1
+	seen[surfaces.index_of(&"rock")] = 1
+	seen[surfaces.index_of(&"concrete")] = 1
+	if not water_zones.is_empty():
+		seen[surfaces.index_of(&"shallow_water")] = 1
+		seen[surfaces.index_of(&"deep_water")] = 1
+	var used: Array[SurfaceType] = []
+	for i: int in seen.size():
+		if seen[i] == 1:
+			used.append(surfaces.surfaces[i])
+	return used
 
 
 func spawn_transform(ride_height: float) -> Transform3D:
@@ -96,6 +135,28 @@ func spawn_transform(ride_height: float) -> Transform3D:
 	var where: Transform3D = Transform3D(
 		Basis.looking_at(heading_vector(spawn["heading_deg"])), Vector3(spawn["x"], 0, spawn["z"]))
 	return sampler.settle_on_ground(where, ride_height)
+
+
+## Start slots, three abreast behind the spawn line. Slot 0 is the front left.
+func grid_transform(slot: int, ride_height: float) -> Transform3D:
+	var spawn: Dictionary = data["spawn"]
+	var along: float = route.closest_distance(Vector3(spawn["x"], 0, spawn["z"])) - (slot / 3) * 9.0
+	var heading: Vector3 = route.heading_at(along)
+	var origin: Vector3 = route.position_at(along) + heading.cross(Vector3.UP) * ((slot % 3) - 1) * 5.0
+	return sampler.settle_on_ground(Transform3D(Basis.looking_at(heading), origin), ride_height)
+
+
+func _place_on_route(rows: Array) -> void:
+	for row: Dictionary in rows:
+		if not row.has("near"):
+			continue
+		var near: Array = row["near"]
+		var along: float = route.closest_distance(Vector3(near[0], 0, near[1])) + (row.get("shift", 0.0) as float)
+		var heading: Vector3 = route.heading_at(along)
+		var spot: Vector3 = route.position_at(along) + heading.cross(Vector3.UP) * (row.get("side", 0.0) as float)
+		row["x"] = spot.x
+		row["z"] = spot.z
+		row["heading_deg"] = rad_to_deg(atan2(heading.x, -heading.z)) + (row.get("turn_deg", 0.0) as float)
 
 
 func _nearest(x: float, z: float) -> int:
@@ -115,6 +176,8 @@ func _build_heights() -> void:
 	_along.resize(total)
 	_rock.resize(total)
 	_mud.resize(total)
+	_ice.resize(total)
+	_clearance.resize(total)
 
 	var nearest: PackedFloat32Array = _rasterise_route()
 	_shape_ground(nearest)
@@ -168,6 +231,10 @@ func _shape_ground(nearest: PackedFloat32Array) -> void:
 	var rim_span: float = boundary["span"]
 	var reach: float = calm + 12.0
 	var count: int = route.points.size()
+	var follow: float = natural.get("follow_road", 0.0)
+	var region: PackedFloat32Array = _regional_heights() if follow > 0.0 else PackedFloat32Array()
+	var terrace: float = natural.get("terrace_step", 0.0)
+	var floor_height: float = natural.get("floor", -0.15)
 	for iz: int in _stride:
 		var z: float = iz * _cell - _half
 		for ix: int in _stride:
@@ -177,15 +244,24 @@ func _shape_ground(nearest: PackedFloat32Array) -> void:
 			var sample: int = posmod(roundi(_along[i] / TrackRoute.SPACING), count)
 			var half_width: float = route.widths[sample]
 			var wild: float = smoothstep(half_width, calm, distance)
+			_clearance[i] = distance - half_width
 			var height: float = (dunes.get_noise_2d(x, z) * 0.5 + 0.5) * dune_height * wild
 			height += detail.get_noise_2d(x, z) * detail_height * (0.3 + 0.7 * wild)
+			if follow > 0.0:
+				height += region[i] * follow
+			if terrace > 0.0:
+				# Flat benches joined by steep faces, like an open-cut mine.
+				var level: float = height / terrace
+				var bench: float = (floorf(level) + smoothstep(0.62, 0.95, level - floorf(level))) * terrace
+				_rock[i] = maxf(_rock[i], smoothstep(0.6, 0.7, level - floorf(level)) * wild)
+				height = lerpf(height, bench, wild)
 
 			var edge: float = maxf(absf(x), absf(z)) + detail.get_noise_2d(z, x) * rim_wobble
 			var rim: float = clampf((edge - rim_start) / rim_span, 0.0, 1.0)
 			height += rim * rim * (3.0 - 2.0 * rim) * rim_rise * (0.8 + 0.35 * dunes.get_noise_2d(x * 2.0, z * 2.0))
-			_rock[i] = smoothstep(0.12, 0.35, rim)
+			_rock[i] = maxf(_rock[i], smoothstep(0.12, 0.35, rim))
 
-			height = maxf(height, -0.15)
+			height = maxf(height, floor_height)
 			if distance < reach - 1.0:
 				var point: Vector3 = route.points[sample]
 				var lateral: float = _lateral[i]
@@ -197,6 +273,43 @@ func _shape_ground(nearest: PackedFloat32Array) -> void:
 				height = lerpf(height, road_height, weight)
 				_road[i] = 1.0 - smoothstep(half_width - 1.5, half_width + 2.5, distance)
 			_heights[i] = height
+
+
+## Land that climbs with the road: inverse-distance blend of road heights on a coarse grid.
+func _regional_heights() -> PackedFloat32Array:
+	const STEP: int = 8
+	const SAMPLE: int = 6
+	var side: int = _cells / STEP + 1
+	var coarse: PackedFloat32Array = PackedFloat32Array()
+	coarse.resize(side * side)
+	for iz: int in side:
+		var z: float = iz * STEP * _cell - _half
+		for ix: int in side:
+			var x: float = ix * STEP * _cell - _half
+			var total: float = 0.0
+			var weights: float = 0.0
+			for k: int in range(0, route.points.size(), SAMPLE):
+				var point: Vector3 = route.points[k]
+				var dx: float = point.x - x
+				var dz: float = point.z - z
+				var weight: float = 1.0 / pow(dx * dx + dz * dz + 60.0, 1.6)
+				total += point.y * weight
+				weights += weight
+			coarse[iz * side + ix] = total / weights
+	var result: PackedFloat32Array = PackedFloat32Array()
+	result.resize(_stride * _stride)
+	for iz: int in _stride:
+		var gz: float = minf(float(iz) / STEP, side - 1.001)
+		var cz: int = int(gz)
+		var fz: float = smoothstep(0.0, 1.0, gz - cz)
+		for ix: int in _stride:
+			var gx: float = minf(float(ix) / STEP, side - 1.001)
+			var cx: int = int(gx)
+			var fx: float = smoothstep(0.0, 1.0, gx - cx)
+			var a: int = cz * side + cx
+			result[iz * _stride + ix] = lerpf(
+				lerpf(coarse[a], coarse[a + 1], fx), lerpf(coarse[a + side], coarse[a + side + 1], fx), fz)
+	return result
 
 
 func _noise(offset: int, frequency: float, octaves: int) -> FastNoiseLite:
@@ -224,6 +337,10 @@ func _apply_stamp(stamp: Dictionary) -> void:
 			_stamp_basin(stamp, surface_index)
 		"patch":
 			_stamp_patch(stamp, surface_index)
+		"plate":
+			_stamp_plate(stamp, surface_index)
+		"whoops":
+			_stamp_whoops(stamp, surface_index)
 		"kicker", "side_slope":
 			_stamp_ramp(stamp, surface_index)
 		_:
@@ -273,14 +390,14 @@ func _stamp_channel(stamp: Dictionary, surface_index: int) -> void:
 	var line: PackedVector2Array = _polyline(stamp["points"])
 	var half_width: float = stamp["half_width"]
 	var bank_width: float = stamp["bank_width"]
-	var depth: float = stamp["depth"]
+	var bed: float = (stamp.get("level", 0.0) as float) - (stamp["depth"] as float)
 	var bounds: Rect2 = _bounds(line).grow(half_width + bank_width)
 	_for_cells(bounds.get_center(), bounds.size * 0.5, func(i: int, p: Vector2) -> void:
 		var distance: float = _distance_to_line(p, line)
 		if distance > half_width + bank_width:
 			return
 		var weight: float = 1.0 - smoothstep(half_width * 0.55, half_width + bank_width, distance)
-		_heights[i] = lerpf(_heights[i], -depth, weight)
+		_heights[i] = lerpf(_heights[i], bed, weight)
 		if weight > 0.35:
 			_surface[i] = surface_index + 1)
 
@@ -289,10 +406,10 @@ func _stamp_basin(stamp: Dictionary, surface_index: int) -> void:
 	var center: Vector2 = Vector2(stamp["x"], stamp["z"])
 	var radius: float = stamp["radius"]
 	var falloff: float = stamp["falloff"]
-	var depth: float = stamp["depth"]
+	var bed: float = (stamp.get("level", 0.0) as float) - (stamp["depth"] as float)
 	_for_cells(center, Vector2.ONE * (radius + falloff), func(i: int, p: Vector2) -> void:
 		var weight: float = 1.0 - smoothstep(radius * 0.3, radius + falloff, p.distance_to(center))
-		_heights[i] = lerpf(_heights[i], minf(-depth, _heights[i]), weight)
+		_heights[i] = lerpf(_heights[i], minf(bed, _heights[i]), weight)
 		_rock[i] *= 1.0 - weight
 		if weight > 0.35:
 			_surface[i] = surface_index + 1)
@@ -311,6 +428,43 @@ func _stamp_patch(stamp: Dictionary, surface_index: int) -> void:
 		_mud[i] = maxf(_mud[i], weight)
 		if weight > 0.4:
 			_surface[i] = surface_index + 1)
+
+
+## Dead-level oval: frozen lakes, pit floors, salt pans.
+func _stamp_plate(stamp: Dictionary, surface_index: int) -> void:
+	var center: Vector2 = Vector2(stamp["x"], stamp["z"])
+	var radii: Vector2 = Vector2(stamp["radius_x"], stamp["radius_z"])
+	var level: float = stamp["level"]
+	var is_ice: bool = stamp["surface"] == "ice"
+	var wobble: FastNoiseLite = _noise(8, 0.03, 2)
+	_for_cells(center, radii * 1.7, func(i: int, p: Vector2) -> void:
+		var reach: float = ((p - center) / radii).length() + wobble.get_noise_2dv(p) * 0.22
+		var weight: float = 1.0 - smoothstep(0.95, 1.45, reach)
+		_heights[i] = lerpf(_heights[i], level, weight)
+		_rock[i] *= 1.0 - weight
+		if reach < 1.0:
+			_surface[i] = surface_index + 1
+			_ice[i] = 1.0 if is_ice else 0.0)
+
+
+## Rolling bumps that follow the road between two points of the lap.
+func _stamp_whoops(stamp: Dictionary, surface_index: int) -> void:
+	var from: Array = stamp["from"]
+	var to: Array = stamp["to"]
+	var start: float = route.closest_distance(Vector3(from[0], 0, from[1]))
+	var end: float = route.closest_distance(Vector3(to[0], 0, to[1]))
+	assert(start < end, "Whoops cannot span the start of the route")
+	var wavelength: float = stamp["wavelength"]
+	var height: float = stamp["height"]
+	for i: int in _heights.size():
+		var along: float = _along[i]
+		if along < start or along > end or _clearance[i] > 3.0:
+			continue
+		var fade: float = smoothstep(start, start + wavelength, along) * (1.0 - smoothstep(end - wavelength, end, along))
+		fade *= 1.0 - smoothstep(-1.0, 3.0, _clearance[i])
+		_heights[i] += pow(sin((along - start) * PI / wavelength), 2.0) * height * fade
+		if fade > 0.5:
+			_surface[i] = surface_index + 1
 
 
 ## Oriented box. "kicker" rises along its heading and ends in a sheer lip; "side_slope" tilts across it.
@@ -371,12 +525,13 @@ func _distance_to_line(p: Vector2, line: PackedVector2Array) -> float:
 
 ## Stamps leave (index + 1) in the surface map; everything else is derived from road and slope.
 func _classify_surfaces() -> void:
-	var packed: int = surfaces.index_of(&"packed_dirt")
-	var gravel: int = surfaces.index_of(&"gravel")
-	var sand: int = surfaces.index_of(&"sand")
-	var rock: int = surfaces.index_of(&"rock")
-	var foliage: int = surfaces.index_of(&"foliage")
-	var brush: FastNoiseLite = _noise(3, 0.022, 2)
+	var road: int = surfaces.index_of(biome.road_surface)
+	var shoulder: int = surfaces.index_of(biome.shoulder_surface)
+	var ground: int = surfaces.index_of(biome.ground_surface)
+	var cliff: int = surfaces.index_of(biome.cliff_surface)
+	var overgrown: int = surfaces.index_of(biome.brush_surface)
+	assert(mini(mini(road, shoulder), mini(ground, mini(cliff, overgrown))) >= 0, "Biome '%s' names an unknown surface" % biome.id)
+	var brush: FastNoiseLite = _noise(3, biome.brush_frequency, 2)
 	for iz: int in _stride:
 		for ix: int in _stride:
 			var i: int = iz * _stride + ix
@@ -387,15 +542,15 @@ func _classify_surfaces() -> void:
 			var below: float = _heights[i + _stride] if iz < _cells else _heights[i]
 			var slope: float = Vector2(right - _heights[i], below - _heights[i]).length() / _cell
 			if _road[i] > 0.5:
-				_surface[i] = packed
-			elif slope > 0.65 or _rock[i] > 0.6:
-				_surface[i] = rock
+				_surface[i] = road
+			elif slope > biome.cliff_slope or _rock[i] > 0.6:
+				_surface[i] = cliff
 			elif _road[i] > 0.02:
-				_surface[i] = gravel
-			elif brush.get_noise_2d(ix * _cell, iz * _cell) > 0.24:
-				_surface[i] = foliage
+				_surface[i] = shoulder
+			elif brush.get_noise_2d(ix * _cell, iz * _cell) > biome.brush_threshold:
+				_surface[i] = overgrown
 			else:
-				_surface[i] = sand
+				_surface[i] = ground
 
 
 # --- Collision and mesh ---------------------------------------------------------------------------
@@ -424,8 +579,8 @@ func _build_collision() -> void:
 
 func _build_mesh() -> void:
 	const CHUNK: int = 32
-	var foliage: int = surfaces.index_of(&"foliage")
-	var wet_line: float = water_zones[0].surface_height + 0.3 if not water_zones.is_empty() else -INF
+	var overgrown: int = surfaces.index_of(biome.brush_surface)
+	var wet_line: PackedFloat32Array = _wet_lines()
 	for chunk_z: int in range(0, _cells, CHUNK):
 		for chunk_x: int in range(0, _cells, CHUNK):
 			var side: int = CHUNK + 1
@@ -452,10 +607,10 @@ func _build_mesh() -> void:
 					var down: float = _heights[i + _stride] if iz < _cells else h
 					vertices[v] = Vector3(ix * _cell - _half, h, iz * _cell - _half)
 					normals[v] = Vector3(left - right, 2.0 * _cell, up - down).normalized()
-					var wet: float = 1.0 - smoothstep(wet_line - 0.1, wet_line + 0.35, h) if _mud[i] < 0.1 else 0.0
+					var wet: float = 1.0 - smoothstep(wet_line[i] - 0.1, wet_line[i] + 0.35, h) if _mud[i] < 0.1 else 0.0
 					colors[v] = Color(_road[i], _mud[i], wet, _rock[i])
 					uvs[v] = Vector2(_lateral[i], _along[i])
-					uv2s[v] = Vector2(1.0 if _surface[i] == foliage else 0.0, 0.0)
+					uv2s[v] = Vector2(1.0 if _surface[i] == overgrown else 0.0, _ice[i])
 					v += 1
 			var n: int = 0
 			for iz: int in CHUNK:
@@ -483,3 +638,15 @@ func _build_mesh() -> void:
 			instance.mesh = mesh
 			instance.material_override = terrain_material
 			terrain_body.add_child(instance)
+
+
+## Height below which ground beside water looks damp, per cell.
+func _wet_lines() -> PackedFloat32Array:
+	var lines: PackedFloat32Array = PackedFloat32Array()
+	lines.resize(_stride * _stride)
+	lines.fill(-1000.0)
+	for zone: WaterZone in water_zones:
+		var area: Rect2 = zone.bounds.grow(8.0)
+		_for_cells(area.get_center(), area.size * 0.5, func(i: int, _p: Vector2) -> void:
+			lines[i] = zone.surface_height + 0.3)
+	return lines

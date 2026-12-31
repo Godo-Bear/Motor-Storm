@@ -49,6 +49,8 @@ func spawn_from(source: Node3D, velocity: Vector3, spin_rate: Vector3, material:
 		var copy: MeshInstance3D = MeshInstance3D.new()
 		copy.mesh = mesh_node.mesh
 		copy.material_override = material
+		if material == null and mesh_node.get_surface_override_material_count() > 0:
+			copy.set_surface_override_material(0, mesh_node.get_surface_override_material(0))
 		copy.transform = (source.global_transform.affine_inverse() * mesh_node.global_transform).translated(-center)
 		holder.add_child(copy)
 

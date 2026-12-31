@@ -37,6 +37,23 @@ texture = &"puff"
 additive = false
 velocity_stretch = false
 
+[sub_resource type="Resource" id="snow"]
+script = ExtResource("profile")
+id = &"snow"
+amount = 40
+lifetime = 1.1
+color = Color(0.93, 0.95, 0.99, 0.6)
+fade_color = Color(0.95, 0.97, 1, 0)
+size = Vector2(0.75, 0.75)
+growth = Vector2(0.4, 2.4)
+speed = Vector2(2, 8)
+spread_deg = 24.0
+gravity = -3.5
+damping = 1.1
+texture = &"puff"
+additive = false
+velocity_stretch = false
+
 [sub_resource type="Resource" id="gravel"]
 script = ExtResource("profile")
 id = &"gravel"
@@ -277,7 +294,7 @@ velocity_stretch = false
 
 [resource]
 script = ExtResource("main")
-profiles = Array[ExtResource("profile")]([SubResource("dust"), SubResource("sand"), SubResource("gravel"), SubResource("mud"), SubResource("water"), SubResource("flame"), SubResource("heat_smoke"), SubResource("steam"), SubResource("fire"), SubResource("spark"), SubResource("splash"), SubResource("splash_mist"), SubResource("explosion_fire"), SubResource("explosion_smoke"), SubResource("explosion_spark"), SubResource("landing_dust")])
+profiles = Array[ExtResource("profile")]([SubResource("dust"), SubResource("sand"), SubResource("snow"), SubResource("gravel"), SubResource("mud"), SubResource("water"), SubResource("flame"), SubResource("heat_smoke"), SubResource("steam"), SubResource("fire"), SubResource("spark"), SubResource("splash"), SubResource("splash_mist"), SubResource("explosion_fire"), SubResource("explosion_smoke"), SubResource("explosion_spark"), SubResource("landing_dust")])
 debris_pool_size = 18
 debris_lifetime = 5.0
 spark_pool_size = 5

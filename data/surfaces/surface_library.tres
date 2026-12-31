@@ -147,6 +147,70 @@ particle_id = &"water"
 audio_loop_id = &"surface_water"
 leaves_tracks = false
 
+[sub_resource type="Resource" id="grass"]
+script = ExtResource("surface")
+id = &"grass"
+hud_label = "GRASS"
+hud_color = Color(0.55, 0.8, 0.36, 1)
+grip = 0.8
+rolling_resistance = 0.055
+viscous_drag = 9.0
+sink_depth = 0.02
+heat_modifier = 1.0
+roughness_amplitude = 0.025
+roughness_wavelength = 2.0
+particle_id = &"gravel"
+audio_loop_id = &"surface_sand"
+leaves_tracks = true
+
+[sub_resource type="Resource" id="packed_snow"]
+script = ExtResource("surface")
+id = &"packed_snow"
+hud_label = "PACKED SNOW"
+hud_color = Color(0.86, 0.93, 1, 1)
+grip = 0.8
+rolling_resistance = 0.022
+viscous_drag = 2.0
+sink_depth = 0.0
+heat_modifier = 0.9
+roughness_amplitude = 0.014
+roughness_wavelength = 2.4
+particle_id = &"snow"
+audio_loop_id = &"surface_dirt"
+leaves_tracks = true
+
+[sub_resource type="Resource" id="snow"]
+script = ExtResource("surface")
+id = &"snow"
+hud_label = "DEEP SNOW"
+hud_color = Color(0.95, 0.97, 1, 1)
+grip = 0.66
+rolling_resistance = 0.095
+viscous_drag = 34.0
+sink_depth = 0.07
+heat_modifier = 0.75
+roughness_amplitude = 0.03
+roughness_wavelength = 2.6
+particle_id = &"snow"
+audio_loop_id = &"surface_sand"
+leaves_tracks = true
+
+[sub_resource type="Resource" id="ice"]
+script = ExtResource("surface")
+id = &"ice"
+hud_label = "ICE"
+hud_color = Color(0.6, 0.86, 1, 1)
+grip = 0.42
+rolling_resistance = 0.008
+viscous_drag = 0.0
+sink_depth = 0.0
+heat_modifier = 0.85
+roughness_amplitude = 0.004
+roughness_wavelength = 3.0
+particle_id = &"snow"
+audio_loop_id = &"surface_rock"
+leaves_tracks = false
+
 [resource]
 script = ExtResource("main")
-surfaces = Array[ExtResource("surface")]([SubResource("packed_dirt"), SubResource("gravel"), SubResource("sand"), SubResource("mud"), SubResource("rock"), SubResource("concrete"), SubResource("foliage"), SubResource("shallow_water"), SubResource("deep_water")])
+surfaces = Array[ExtResource("surface")]([SubResource("packed_dirt"), SubResource("gravel"), SubResource("sand"), SubResource("mud"), SubResource("rock"), SubResource("concrete"), SubResource("foliage"), SubResource("shallow_water"), SubResource("deep_water"), SubResource("grass"), SubResource("packed_snow"), SubResource("snow"), SubResource("ice")])

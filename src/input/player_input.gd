@@ -13,12 +13,16 @@ const ACTIONS: Dictionary[StringName, Dictionary] = {
 	&"boost": {"keys": [KEY_SHIFT], "buttons": [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER]},
 	&"reset_vehicle": {"keys": [KEY_R], "buttons": [JOY_BUTTON_Y]},
 	&"start_race": {"keys": [KEY_ENTER, KEY_KP_ENTER], "buttons": [JOY_BUTTON_START]},
+	&"pause": {"keys": [KEY_ESCAPE, KEY_P], "buttons": [JOY_BUTTON_START]},
 	&"toggle_debug": {"keys": [KEY_F3, KEY_T], "buttons": [JOY_BUTTON_BACK]},
 	&"toggle_mute": {"keys": [KEY_M]},
 }
 
 @export var config: InputConfig
 @export var device: int = 0
+
+## Set by the touch stick; only used in the air.
+static var touch_pitch: float = 0.0
 
 var _steer: float = 0.0
 ## Pitch keys double as throttle/brake, so keys already held at takeoff are ignored until re-pressed.
@@ -81,7 +85,7 @@ func poll(tick: int, vehicle: VehicleController, delta: float) -> InputFrame:
 	_was_airborne = vehicle.is_airborne()
 	if is_zero_approx(key_pitch):
 		_pitch_latched = false
-	frame.air_pitch = clampf((0.0 if _pitch_latched else key_pitch) + stick_y, -1.0, 1.0)
+	frame.air_pitch = clampf((0.0 if _pitch_latched else key_pitch) + stick_y + touch_pitch, -1.0, 1.0)
 	frame.air_yaw = frame.steer
 	frame.air_roll = clampf(Input.get_axis(&"roll_left", &"roll_right") + stick_roll, -1.0, 1.0)
 	return frame

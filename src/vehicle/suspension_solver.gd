@@ -4,6 +4,7 @@ extends RefCounted
 ## ramp edges and rocks are rolled over instead of being teleported onto.
 
 const RAY_OFFSETS: PackedFloat32Array = [-0.6, 0.0, 0.6]
+const SINGLE_RAY: PackedFloat32Array = [0.0]
 const RAY_START_HEIGHT: float = 0.35
 const MIN_GROUND_DOT: float = 0.25
 const COLLISION_MASK: int = 0b011
@@ -13,6 +14,7 @@ var grounded_count: int = 0
 var average_normal: Vector3 = Vector3.UP
 
 var _config: VehicleConfig
+var _offsets: PackedFloat32Array = RAY_OFFSETS
 var _query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 
 
@@ -39,6 +41,11 @@ func _init(config: VehicleConfig, body: RigidBody3D, pivot_overrides: Dictionary
 		if pair.size() == 2:
 			pair[0].partner = pair[1]
 			pair[1].partner = pair[0]
+
+
+## Coarser ground sampling for cars nobody watches up close. Forces are unchanged.
+func use_single_ray() -> void:
+	_offsets = SINGLE_RAY
 
 
 func release() -> void:
@@ -85,7 +92,7 @@ func _cast(wheel: WheelState, body: VehicleController, space: PhysicsDirectSpace
 	var forward: Vector3 = -basis.z.rotated(up, -wheel.steer_angle)
 	var best_length: float = INF
 	var best: Dictionary = {}
-	for offset: float in RAY_OFFSETS:
+	for offset: float in _offsets:
 		var arc: float = radius * sqrt(1.0 - offset * offset)
 		var origin: Vector3 = mount + forward * (offset * radius)
 		_query.from = origin + up * RAY_START_HEIGHT

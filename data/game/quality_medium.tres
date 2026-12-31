@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="QualityProfile" format=3]
+
+[ext_resource type="Script" path="res://src/config/quality_profile.gd" id="main"]
+
+[resource]
+script = ExtResource("main")
+id = &"medium"
+label = "MEDIUM"
+max_lines = 720
+msaa = 0
+shadows = true
+shadow_size = 1024
+shadow_distance = 70.0
+glow = false
+fine_ground = true
+scatter_density = 0.75
+particle_ratio = 0.7
+far_plane = 1400.0

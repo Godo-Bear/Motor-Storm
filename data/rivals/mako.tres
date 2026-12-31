@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RivalConfig" format=3]
+
+[ext_resource type="Script" path="res://src/config/rival_config.gd" id="main"]
+
+[resource]
+script = ExtResource("main")
+id = &"mako"
+display_name = "Mako"
+personality = 0
+tagline = "Drives a truck like a hammer."
+body = &"truck"
+paint_color = Color(0.10, 0.36, 0.75, 1)
+accent_color = Color(0.97, 0.97, 0.95, 1)
+number = 88
+pace = 0.96
+lane = 0.35
+shortcut_appetite = 0.2
+water_appetite = 0.3
+boost_ceiling = 0.78
+boost_floor = 0.42
+aggression = 1.0

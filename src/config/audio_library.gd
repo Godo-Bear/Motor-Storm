@@ -13,5 +13,6 @@ extends Resource
 @export_range(0.0, 1.0) var hiss_volume: float = 0.4
 @export_range(0.0, 1.0) var alarm_volume: float = 0.45
 @export_range(0.0, 1.0) var effect_volume: float = 0.85
+@export var rival_volume_db: float = -4.0
 @export var hiss_threshold: float = 0.75
 @export var effect_voices: int = 8

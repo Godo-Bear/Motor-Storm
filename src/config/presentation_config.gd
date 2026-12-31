@@ -10,8 +10,12 @@ extends Resource
 @export var use_mph: bool = false
 @export var max_gauge_rpm: float = 8200.0
 
-@export_group("Adaptive resolution")
-## Below this frame rate the 3D view renders at a lower resolution; the HUD stays sharp.
-@export var minimum_fps: float = 48.0
-@export var resolution_steps: PackedFloat32Array = PackedFloat32Array([1.0, 0.85, 0.7, 0.55])
-@export var resolution_check_time: float = 2.0
+@export_group("Automatic quality")
+## Below this frame rate the automatic mode picks a lighter graphics level.
+@export var minimum_fps: float = 52.0
+@export var minimum_scale: float = 0.55
+@export var quality_check_time: float = 1.5
+@export var quality_settle_time: float = 2.5
+
+@export_group("Weather")
+@export var weather_particles: int = 420

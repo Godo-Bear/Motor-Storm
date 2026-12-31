@@ -18,6 +18,9 @@ const SLANT: float = 0.22
 var vehicle: VehicleController
 var racer: RacerProgress
 var race: RaceManager
+var track: TrackBuilder
+## Phones: gauges move out of the way of the thumb controls.
+var touch_layout: bool = false
 
 var _message: String = ""
 var _message_detail: String = ""
@@ -31,6 +34,12 @@ var _time: float = 0.0
 var _shown_heat: float = 0.0
 var _shown_rpm: float = 0.0
 var _vignette: ColorRect
+var _minimap: Minimap
+var _arrow_angle: float = 0.0
+var _wrong_way: float = 0.0
+var _shown_place: int = 0
+var _place_age: float = INF
+var _redraw_wait: float = 0.0
 
 
 func _ready() -> void:
@@ -46,7 +55,13 @@ func _ready() -> void:
 	add_child(_vignette)
 
 
-func follow(target: VehicleController, progress: RacerProgress, manager: RaceManager) -> void:
+func follow(target: VehicleController, progress: RacerProgress, manager: RaceManager, on_track: TrackBuilder) -> void:
+	track = on_track
+	_minimap = Minimap.new()
+	add_child(_minimap)
+	_minimap.show_track(track, 210.0)
+	_place_minimap()
+	resized.connect(_place_minimap)
 	vehicle = target
 	racer = progress
 	race = manager
@@ -63,13 +78,29 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 			announce("BEST LAP" if best else "LAP COMPLETE", format_time(time), GREEN if best else INK, 2.4))
 	race.race_finished.connect(func(who: RacerProgress, wrecked: bool) -> void:
 		if who == racer:
-			announce("EXPLODED ACROSS THE LINE" if wrecked else "FINISHED", format_time(who.total_time), YELLOW, 5.0))
+			announce("EXPLODED ACROSS THE LINE" if wrecked else "FINISHED", _finish_detail(), YELLOW, 5.0))
 	race.gate_passed.connect(func(who: RacerProgress, index: int) -> void:
 		if who == racer and index != 0:
 			announce("CHECKPOINT", race.gates[index]["name"], INK, 1.1))
 	race.out_of_bounds_changed.connect(func(who: RacerProgress, seconds: float) -> void:
 		if who == racer:
 			_bounds_left = seconds)
+
+
+func _finish_detail() -> String:
+	var time: String = format_time(racer.total_time)
+	return time if race.racers.size() < 2 else "%s   %s" % [ordinal(racer.place), time]
+
+
+static func ordinal(place: int) -> String:
+	var suffix: String = "TH"
+	if place % 100 < 11 or place % 100 > 13:
+		suffix = ["TH", "ST", "ND", "RD"][place % 10] if place % 10 < 4 else "TH"
+	return "%d%s" % [place, suffix]
+
+
+func _place_minimap() -> void:
+	_minimap.position = Vector2(size.x - _minimap.size.x - 34.0, 118.0)
 
 
 func announce(text: String, detail: String, color: Color, hold: float) -> void:
@@ -111,8 +142,33 @@ func _process(delta: float) -> void:
 	if vehicle.heat_system.in_warning and not vehicle.is_wrecked():
 		var hot: float = inverse_lerp(warning, 1.0, vehicle.heat_system.heat)
 		strength = (0.3 + 0.45 * hot) * (0.6 + 0.4 * _pulse())
+	# A full-screen blend is not free, so it only exists while it shows.
+	_vignette.visible = strength > 0.0
 	(_vignette.material as ShaderMaterial).set_shader_parameter(&"strength", strength)
-	queue_redraw()
+	_update_guidance(real_delta)
+	# 40 redraws a second are plenty for gauges and spare slower phones.
+	_redraw_wait -= real_delta
+	if _redraw_wait <= 0.0:
+		_redraw_wait = 0.025
+		queue_redraw()
+
+
+## Points along the road ahead rather than straight at the next gate, so it reads as "turn here".
+func _update_guidance(delta: float) -> void:
+	_place_age += delta
+	if racer.place != _shown_place:
+		_shown_place = racer.place
+		_place_age = 0.0
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null or race.state != RaceManager.State.RACING:
+		_wrong_way = 0.0
+		return
+	var velocity: Vector3 = vehicle.linear_velocity
+	var ahead: Vector3 = track.route.position_at(racer.along + 26.0 + velocity.length() * 0.9)
+	var local: Vector3 = (ahead - vehicle.global_position) * camera.global_transform.basis
+	_arrow_angle = lerp_angle(_arrow_angle, atan2(local.x, -local.z), Curves.damp(9.0, delta))
+	var backwards: bool = velocity.length() > 6.0 and velocity.normalized().dot(track.route.heading_at(racer.along)) < -0.6
+	_wrong_way = _wrong_way + delta if backwards else 0.0
 
 
 func _pulse() -> float:
@@ -124,8 +180,17 @@ func _draw() -> void:
 		return
 	_draw_lap_panel(Vector2(44, 36))
 	_draw_gate_hint(Vector2(size.x * 0.5, 40))
-	_draw_heat_gauge(Vector2(56, size.y - 108))
-	_draw_speed(Vector2(size.x - 56, size.y - 56))
+	_draw_place(Vector2(size.x - 52, 100))
+	_draw_dots()
+	if touch_layout:
+		draw_set_transform(Vector2(size.x * 0.5 - 178, size.y - 66), 0.0, Vector2.ONE * 0.72)
+		_draw_heat_gauge(Vector2.ZERO)
+		draw_set_transform(Vector2(size.x - 300, 150), 0.0, Vector2.ONE * 0.6)
+		_draw_speed(Vector2.ZERO)
+		draw_set_transform(Vector2.ZERO)
+	else:
+		_draw_heat_gauge(Vector2(56, size.y - 108))
+		_draw_speed(Vector2(size.x - 56, size.y - 56))
 	_draw_message()
 	_draw_countdown()
 	_draw_alerts()
@@ -158,7 +223,7 @@ func _slab(rect: Rect2, color: Color) -> void:
 
 func _draw_lap_panel(at: Vector2) -> void:
 	_slab(Rect2(at, Vector2(250, 112)), PLATE)
-	var lap: String = "LAP %d/%d" % [racer.lap, race.lap_count]
+	var lap: String = "LAP %d/%d" % [racer.lap, race.lap_count] if race.lap_count < 99 else "PRACTICE"
 	_text(at + Vector2(32, 34), lap, 30, ORANGE)
 	_text(at + Vector2(27, 82), format_time(racer.lap_time), 54, INK)
 	var last: String = format_time(racer.last_lap) if racer.last_lap > 0.0 else "--"
@@ -166,23 +231,65 @@ func _draw_lap_panel(at: Vector2) -> void:
 	_text(at + Vector2(14, 104), "LAST %s     BEST %s" % [last, best], 19, DIM, HORIZONTAL_ALIGNMENT_LEFT, text_font)
 
 
+func _draw_place(at: Vector2) -> void:
+	if race.racers.size() < 2:
+		return
+	var punch: float = 1.0 + 0.3 * exp(-_place_age * 10.0)
+	var total: float = _text(at, "/%d" % race.racers.size(), 40, DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(at - Vector2(total + 4.0, 0), ordinal(racer.place), int(92 * punch), YELLOW if racer.place == 1 else INK, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _draw_dots() -> void:
+	for other: RacerProgress in race.racers:
+		if other != racer:
+			draw_circle(_minimap.position + _minimap.to_map(other.vehicle.global_position), 6.0, Color(0.05, 0.04, 0.035))
+			draw_circle(_minimap.position + _minimap.to_map(other.vehicle.global_position), 4.5, other.color)
+	if race.state == RaceManager.State.RACING and not racer.finished:
+		var gate: Vector2 = _minimap.position + _minimap.to_map(race.gates[racer.next_gate]["center"])
+		draw_arc(gate, 8.0 + 2.0 * _pulse(), 0.0, TAU, 20, ORANGE, 2.5, true)
+	var me: Vector2 = _minimap.position + _minimap.to_map(vehicle.global_position)
+	var nose: Vector3 = -vehicle.global_transform.basis.z
+	var forward: Vector2 = Vector2(nose.x, nose.z).normalized()
+	var side: Vector2 = forward.orthogonal()
+	draw_colored_polygon(PackedVector2Array([me + forward * 15.0, me + side * 10.0 - forward * 10.0, me - side * 10.0 - forward * 10.0]), Color(0.05, 0.04, 0.035))
+	draw_colored_polygon(PackedVector2Array([me + forward * 11.0, me + side * 7.0 - forward * 7.5, me - side * 7.0 - forward * 7.5]), Color.WHITE)
+
+
 func _draw_gate_hint(at: Vector2) -> void:
 	if race.state != RaceManager.State.RACING or racer.finished:
 		return
-	var gate: Dictionary = race.gates[racer.next_gate]
-	var to_gate: Vector3 = (gate["center"] as Vector3) - vehicle.global_position
-	to_gate.y = 0.0
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	if camera == null:
-		return
-	var local: Vector3 = to_gate * camera.global_transform.basis
-	var angle: float = atan2(local.x, -local.z)
-	var tip: Vector2 = at + Vector2(0, 16)
-	var forward: Vector2 = Vector2.UP.rotated(angle)
-	var side: Vector2 = forward.orthogonal()
-	draw_colored_polygon(PackedVector2Array([
-		tip + forward * 22.0, tip + side * 15.0 - forward * 15.0, tip - forward * 6.0, tip - side * 15.0 - forward * 15.0]), ORANGE)
-	_text(at + Vector2(0, 66), "%s   %d m" % [gate["name"], roundi(to_gate.length())], 24, INK, HORIZONTAL_ALIGNMENT_CENTER, text_font)
+	if _wrong_way > 1.2:
+		_text(at + Vector2(0, 70), "WRONG WAY", 66, RED.lerp(INK, _pulse()), HORIZONTAL_ALIGNMENT_CENTER)
+	_draw_arrow(at + Vector2(0, 52))
+	_text(at + Vector2(0, 128), "%s   %d m" % [race.gates[racer.next_gate]["name"], roundi(race.distance_to_gate(racer))], 24, INK, HORIZONTAL_ALIGNMENT_CENTER, text_font)
+
+
+## Solid arrow lying on an imaginary floor, drawn with real perspective.
+func _draw_arrow(at: Vector2) -> void:
+	const SHAPE: Array[Vector2] = [
+		Vector2(0, 1.3), Vector2(0.95, 0.15), Vector2(0.42, 0.15), Vector2(0.42, -1.0),
+		Vector2(-0.42, -1.0), Vector2(-0.42, 0.15), Vector2(-0.95, 0.15)]
+	const FOCAL: float = 175.0
+	const EYE_HEIGHT: float = 2.0
+	const EYE_DISTANCE: float = 4.2
+	var top: PackedVector2Array = PackedVector2Array()
+	var bottom: PackedVector2Array = PackedVector2Array()
+	for corner: Vector2 in SHAPE:
+		var turned: Vector2 = Vector2(corner.x * cos(_arrow_angle) + corner.y * sin(_arrow_angle), corner.y * cos(_arrow_angle) - corner.x * sin(_arrow_angle))
+		var depth: float = EYE_DISTANCE + turned.y
+		top.append(at + Vector2(turned.x, EYE_HEIGHT) * FOCAL / depth - Vector2(0, EYE_HEIGHT * FOCAL / EYE_DISTANCE))
+		bottom.append(at + Vector2(turned.x, EYE_HEIGHT + 0.32) * FOCAL / depth - Vector2(0, EYE_HEIGHT * FOCAL / EYE_DISTANCE))
+	var sharp: float = smoothstep(0.35, 0.9, absf(_arrow_angle))
+	var face: Color = ORANGE.lerp(YELLOW, sharp * (0.5 + 0.5 * _pulse()))
+	for i: int in SHAPE.size():
+		var j: int = (i + 1) % SHAPE.size()
+		var side: PackedVector2Array = PackedVector2Array([top[i], top[j], bottom[j], bottom[i]])
+		if absf((top[j] - top[i]).cross(bottom[i] - top[i])) > 1.0:
+			draw_colored_polygon(side, face.darkened(0.55))
+	draw_colored_polygon(top, face)
+	var outline: PackedVector2Array = top.duplicate()
+	outline.append(top[0])
+	draw_polyline(outline, Color(1, 0.95, 0.85, 0.9), 2.0, true)
 
 
 func _draw_heat_gauge(at: Vector2) -> void:
@@ -243,7 +350,8 @@ func _draw_speed(at: Vector2) -> void:
 	if not vehicle.is_airborne() and vehicle.current_surface != null:
 		label = vehicle.current_surface.hud_label
 		chip = vehicle.current_surface.hud_color
-	var chip_rect: Rect2 = Rect2(at + Vector2(-width - 2, -84), Vector2(100, 32))
+	var chip_width: float = maxf(100.0, display_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 26.0)
+	var chip_rect: Rect2 = Rect2(at + Vector2(-width + 98.0 - chip_width, -84), Vector2(chip_width, 32))
 	_slab(chip_rect.grow(5), PLATE)
 	_slab(chip_rect, chip)
 	_text(chip_rect.get_center() + Vector2(3, 10), label, 27, Color(0.07, 0.05, 0.04), HORIZONTAL_ALIGNMENT_CENTER)
@@ -274,8 +382,6 @@ func _draw_alerts() -> void:
 	var at: Vector2 = Vector2(size.x * 0.5, size.y * 0.72)
 	if vehicle.is_wrecked() and vehicle.phase_time > 0.7:
 		_text(at, "BACK IN %.1f" % vehicle.respawn_time_left(), 40, INK, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(at + Vector2(0, 32), "R  RESPAWN NOW", 24, DIM, HORIZONTAL_ALIGNMENT_CENTER, text_font)
+		_text(at + Vector2(0, 32), "TAP RESET TO SKIP" if touch_layout else "R  RESPAWN NOW", 24, DIM, HORIZONTAL_ALIGNMENT_CENTER, text_font)
 	elif _bounds_left > 0.0:
 		_text(at, "LEAVING THE FESTIVAL  %.1f" % _bounds_left, 44, RED.lerp(INK, _pulse()), HORIZONTAL_ALIGNMENT_CENTER)
-	elif racer.finished:
-		_text(at, "ENTER  RACE AGAIN", 34, INK, HORIZONTAL_ALIGNMENT_CENTER)

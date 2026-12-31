@@ -1,5 +1,7 @@
 # Vehicle model pipeline
 
+For a quick upload, just follow [assets/vehicles/README.md](../assets/vehicles/README.md): size, direction and wheels are worked out automatically. This page is for full control. A model that contains a node called `ChassisMesh` is used exactly as built.
+
 Name the nodes as below and a model drops in without code. `VehicleAssetAdapter` fills anything missing with fallback art or config values, so partial models work.
 
 ```text
@@ -37,9 +39,9 @@ VehicleRoot
    godot --headless --script tools/check_model.gd -- res://assets/vehicles/my_buggy.glb
    ```
 
-3. Open `data/vehicles/rally_buggy.tres` in Godot and assign the file to **Art > Model Scene**.
+3. The file name decides which car it is: `buggy`, `rally`, `truck` or `baja` replaces that body, and any other name adds a car to the garage.
 4. To take wheel positions from the model, turn on **Use Model Wheel Pivots**. Wheel radius always comes from the axle data.
-5. Run `tools/build_web.sh` and commit `dist/`. No single file may exceed 25 MiB, and all game assets share `index.pck`.
+5. Run `tools/build_web.sh` and commit `dist/`. Pushing to `main` on GitHub does this for you. Packs over 24 MiB are split automatically for Cloudflare.
 
 ## Static props
 

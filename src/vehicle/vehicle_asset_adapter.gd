@@ -22,6 +22,9 @@ var _wheels: Dictionary[StringName, Node3D] = {}
 var _parts: Array[Node3D] = []
 var _detached: int = 0
 var _links: Array[Dictionary] = []
+var _link_mesh: MultiMesh
+var _body_material: ShaderMaterial
+var _wheel_material: ShaderMaterial
 var _scorched: StandardMaterial3D
 var _model_yaw: Basis = Basis.IDENTITY
 
@@ -51,9 +54,8 @@ func bind(root: VehicleController, config: VehicleConfig) -> void:
 	_config = config
 	_scorched = Materials.paint(Color(0.035, 0.03, 0.028), 0.1, 0.95)
 	_model_yaw = Basis(Vector3.UP, deg_to_rad(config.model_yaw_offset_deg))
-	var model: Node3D = null
-	if config.model_scene != null:
-		model = config.model_scene.instantiate() as Node3D
+	var model: Node3D = CustomModel.open(config)
+	if config.model_scene != null and model != null:
 		for problem: String in validate_model(model):
 			push_warning("%s: %s" % [config.id, problem])
 	_bind_chassis(model)
@@ -80,26 +82,37 @@ func update_wheels(states: Array[WheelState]) -> void:
 	for state: WheelState in states:
 		var hub: Vector3 = state.hub_position()
 		_wheels[state.name].transform = Transform3D(Basis(Vector3.UP, -state.steer_angle) * Basis(Vector3.RIGHT, -state.spin_angle), hub)
-	for link: Dictionary in _links:
+	for i: int in _links.size():
+		var link: Dictionary = _links[i]
 		var state: WheelState = link["state"]
 		var from: Vector3 = link["anchor"]
 		var to: Vector3 = state.hub_position() + (link["offset"] as Vector3)
 		var direction: Vector3 = to - from
-		(link["node"] as Node3D).transform = Transform3D(Basis.looking_at(direction) * Basis.from_scale(Vector3(1, 1, direction.length())), from)
+		var radius: float = link["radius"]
+		_link_mesh.set_instance_transform(i, Transform3D(Basis.looking_at(direction) * Basis.from_scale(Vector3(radius, radius, direction.length())), from))
 
 
 ## Called once the solver has created wheel states: draws suspension arms for fallback art.
 func attach_links(states: Array[WheelState]) -> void:
 	if not fallbacks_used.has(String(NODE_CHASSIS)):
 		return
-	var arm: ArrayMesh = FallbackVehicleMesh.build_link(0.032, Color(0.4, 0.41, 0.43))
-	var spring: ArrayMesh = FallbackVehicleMesh.build_link(0.06, _config.paint_color)
 	for state: WheelState in states:
 		var side: float = signf(state.mount.x)
 		var inner: float = side * 0.34
 		for reach: float in [-0.28, 0.28]:
-			_add_link(arm, state, Vector3(inner, -0.18, state.mount.z + reach), Vector3(-side * 0.12, -0.07, 0))
-		_add_link(spring, state, Vector3(side * 0.42, 0.42, state.mount.z * 0.96), Vector3(-side * 0.2, 0.0, 0))
+			_add_link(0.032, state, Vector3(inner, -0.18, state.mount.z + reach), Vector3(-side * 0.12, -0.07, 0))
+		_add_link(0.06, state, Vector3(side * 0.42, 0.42, state.mount.z * 0.96), Vector3(-side * 0.2, 0.0, 0))
+	# One draw call for every arm and spring.
+	_link_mesh = MultiMesh.new()
+	_link_mesh.transform_format = MultiMesh.TRANSFORM_3D
+	_link_mesh.mesh = FallbackVehicleMesh.build_link()
+	_link_mesh.instance_count = _links.size()
+	_link_mesh.custom_aabb = AABB(Vector3(-1.2, -1.2, -2.2), Vector3(2.4, 2.4, 4.4))
+	var node: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	node.multimesh = _link_mesh
+	node.material_override = _body_material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root.add_child(node)
 
 
 func detach_parts(count: int) -> Array[Node3D]:
@@ -148,12 +161,18 @@ func _bind_chassis(model: Node3D) -> void:
 	if chassis.mesh != null:
 		return
 	fallbacks_used.append(String(NODE_CHASSIS))
-	var meshes: Dictionary[StringName, Mesh] = FallbackVehicleMesh.build_chassis(_config)
+	_body_material = FallbackVehicleMesh.build_material(_config, false)
+	var is_rival: bool = _root.is_light
+	var meshes: Dictionary[StringName, Mesh] = FallbackVehicleMesh.build_chassis(_config, is_rival)
+	var number: ArrayMesh = FallbackVehicleMesh.build_number(_config)
+	if number != null:
+		_add_mesh(chassis, number, _body_material).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for key: StringName in meshes:
 		if key == NODE_CHASSIS:
 			chassis.mesh = meshes[key]
+			chassis.set_surface_override_material(0, _body_material)
 		else:
-			_add_mesh(_add_part(key), meshes[key])
+			_add_mesh(_add_part(key), meshes[key], _body_material)
 
 
 func _add_part(part_name: StringName) -> Node3D:
@@ -179,9 +198,11 @@ func _bind_wheels(model: Node3D) -> void:
 			if pivot.get_child_count() > 0:
 				continue
 			if fallback == null:
-				fallback = FallbackVehicleMesh.build_wheel(axle, _config)
+				fallback = FallbackVehicleMesh.build_wheel(axle, _root.is_light)
+				if _wheel_material == null:
+					_wheel_material = FallbackVehicleMesh.build_material(_config, true)
 			fallbacks_used.append(String(wheel_name))
-			var mesh: MeshInstance3D = _add_mesh(pivot, fallback)
+			var mesh: MeshInstance3D = _add_mesh(pivot, fallback, _wheel_material)
 			# The mesh's outer face points +X, so left wheels turn around.
 			if i == 0 and axle.wheel_names.size() == 2:
 				mesh.rotation.y = PI
@@ -205,7 +226,9 @@ func _bind_sockets(model: Node3D) -> void:
 		else:
 			node.position = defaults[socket_name]
 	if fallbacks_used.has(String(NODE_CHASSIS)):
-		_add_mesh(_sockets[&"Socket_Driver"], FallbackVehicleMesh.build_driver(_config))
+		var driver: ArrayMesh = FallbackVehicleMesh.build_driver(_config)
+		if driver != null:
+			_add_mesh(_sockets[&"Socket_Driver"], driver, _body_material)
 
 
 func _bind_hull(model: Node3D) -> void:
@@ -246,9 +269,19 @@ func _ensure(node_name: StringName, created: Node3D) -> Node3D:
 	return created
 
 
-func _add_mesh(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
+## Dust colour on the built-in bodywork follows the ground being raced on.
+func set_soil(color: Color, amount: float) -> void:
+	for material: ShaderMaterial in [_body_material, _wheel_material]:
+		if material != null:
+			material.set_shader_parameter(&"soil", color)
+			material.set_shader_parameter(&"dirt", amount)
+
+
+func _add_mesh(parent: Node3D, mesh: Mesh, material: Material = null) -> MeshInstance3D:
 	var instance: MeshInstance3D = MeshInstance3D.new()
 	instance.mesh = mesh
+	if material != null:
+		instance.set_surface_override_material(0, material)
 	instance.add_to_group(&"vehicle_art")
 	parent.add_child(instance)
 	return instance
@@ -286,6 +319,5 @@ static func _relative_transform(node: Node3D, ancestor: Node) -> Transform3D:
 	return result
 
 
-func _add_link(mesh: ArrayMesh, state: WheelState, anchor: Vector3, offset: Vector3) -> void:
-	var node: MeshInstance3D = _add_mesh(_root, mesh)
-	_links.append({"node": node, "state": state, "anchor": anchor, "offset": offset})
+func _add_link(radius: float, state: WheelState, anchor: Vector3, offset: Vector3) -> void:
+	_links.append({"radius": radius, "state": state, "anchor": anchor, "offset": offset})

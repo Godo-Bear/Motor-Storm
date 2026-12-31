@@ -14,6 +14,8 @@ var shifted_this_tick: bool = false
 
 var _config: VehicleConfig
 var _engine: PowertrainConfig
+## Wheel-spin integration steps per simulation step.
+var substeps: int = 1
 var _shift_timer: float = 0.0
 var _cooldown: float = 0.0
 
@@ -21,6 +23,7 @@ var _cooldown: float = 0.0
 func _init(config: VehicleConfig) -> void:
 	_config = config
 	_engine = config.powertrain
+	substeps = _engine.solver_substeps
 	rpm = _engine.idle_rpm
 
 
@@ -139,25 +142,28 @@ func _step_wheel(body: VehicleController, wheel: WheelState, input: InputFrame, 
 	if wheel.grounded and spin_slip > _engine.traction_slip_target:
 		drive_torque *= 1.0 - _engine.traction_assist * clampf((spin_slip - _engine.traction_slip_target) / _engine.traction_slip_target, 0.0, 1.0)
 
-	var step_time: float = delta / _engine.solver_substeps
+	var step_time: float = delta / substeps
 	var share_mass: float = _config.mass / _config.axles.size() / axle.wheel_names.size()
 	var spin_mass: float = 1.0 / (radius * radius / axle.wheel_inertia + 1.0 / share_mass)
 	var omega: float = wheel.angular_velocity
 	var total: Vector2 = Vector2.ZERO
-	for i: int in _engine.solver_substeps:
+	var lateral_slip: float = -speed_lat / reference / tan(deg_to_rad(tire.peak_slip_angle_deg))
+	var limit: float = TireModel.capacity(wheel.load, tire, grip) if wheel.grounded else 0.0
+	var long_slip_scale: float = 1.0 / (reference * tire.peak_slip_ratio)
+	var lat_limit: float = absf(speed_lat) * share_mass / delta
+	for i: int in substeps:
 		var force: Vector2 = Vector2.ZERO
 		if wheel.grounded:
 			var slip_speed: float = omega * radius - speed_long
-			force = TireModel.combined_force(slip_speed / reference, -speed_lat / reference, wheel.load, tire, grip)
+			force = TireModel.combined_force(Vector2(slip_speed * long_slip_scale, lateral_slip), limit, tire)
 			# Friction can stop relative motion within a step but never reverse it.
 			var long_limit: float = absf(slip_speed) * spin_mass / step_time + absf(drive_torque) / radius
 			force.x = clampf(force.x, -long_limit, long_limit)
-			var lat_limit: float = absf(speed_lat) * share_mass / delta
 			force.y = clampf(force.y * lateral_scale, -lat_limit, lat_limit)
 		omega += (drive_torque - force.x * radius) / axle.wheel_inertia * step_time
 		omega = move_toward(omega, 0.0, brake_torque / axle.wheel_inertia * step_time)
 		total += force
-	total /= _engine.solver_substeps
+	total /= substeps
 	wheel.angular_velocity = omega
 	wheel.spin_angle = wrapf(wheel.spin_angle + omega * delta, 0.0, TAU)
 	wheel.longitudinal_force = total.x

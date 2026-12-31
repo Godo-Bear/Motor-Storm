@@ -1,0 +1,56 @@
+# Rebuilds dist/ whenever the game changes on main, so uploading a model on GitHub is enough to get
+# it onto the live site. Cloudflare picks up the commit this makes.
+name: Build web version
+on:
+  push:
+    branches: [main]
+    paths: ['assets/**', 'data/**', 'scenes/**', 'src/**', 'web/**', 'project.godot', 'export_presets.cfg', 'tools/build_web.sh', '.github/workflows/build-web.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-web
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.6.3-stable
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION"
+          for file in "Godot_v${GODOT_VERSION}_linux.x86_64.zip" "Godot_v${GODOT_VERSION}_export_templates.tpz"; do
+            curl -fsSLO --retry 3 "$base/$file"
+          done
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" | grep -E "linux.x86_64.zip|v${GODOT_VERSION}_export_templates.tpz" | sha512sum --check --ignore-missing
+          unzip -q "Godot_v${GODOT_VERSION}_linux.x86_64.zip" && mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot
+          unzip -q "Godot_v${GODOT_VERSION}_export_templates.tpz" 'templates/web_nothreads_release.zip' 'templates/version.txt'
+          rm ./*.zip ./*.tpz
+      - name: Install Godot
+        run: |
+          sudo ln -sf ~/godot/godot /usr/local/bin/godot
+          target=~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          mkdir -p "$target" && cp ~/godot/templates/* "$target"
+      - name: Import
+        run: godot --headless --import
+      - name: Test
+        run: godot --headless --fixed-fps 120 --script tests/run_tests.gd
+      - name: Build
+        run: tools/build_web.sh
+      - name: Commit the new build
+        run: |
+          if [ -z "$(git status --porcelain dist)" ]; then echo "Nothing changed."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist && git commit -m "Rebuild web version"
+          git pull --rebase origin main && git push

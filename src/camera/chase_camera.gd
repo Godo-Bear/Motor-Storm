@@ -56,7 +56,7 @@ func _process(delta: float) -> void:
 	_shake = maxf(_shake - config.shake_decay * _shake * real_delta - 0.05 * real_delta, 0.0)
 	var target: Transform3D = vehicle.get_global_transform_interpolated()
 	if showcase:
-		_update_orbit(target, real_delta, 5.4, 1.5, 0.22, 50.0)
+		_update_orbit(target, real_delta, 7.6, 2.3, 0.22, 46.0)
 	elif vehicle.is_wrecked():
 		_update_orbit(target, real_delta, config.crash_distance, config.crash_height, config.crash_orbit_rate, config.crash_fov)
 	else:
@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 	_apply_shake()
 	if showcase:
 		# Leaves room for the title panel on the left.
-		h_offset -= 1.5
+		h_offset -= 1.7
 	_snap = false
 
 

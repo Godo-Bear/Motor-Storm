@@ -1,10 +1,9 @@
 {
-  "name": "Rustback Test Loop",
+  "name": "Rustback Canyon",
   "seed": 4127,
   "cell_size": 1.6,
   "cells": 256,
-  "ambient_heat": 0.08,
-  "ambient_heat_scale": 1.0,
+  "biome": "red_rock",
   "laps": 3,
 
   "route_columns": ["x", "z", "height", "half_width", "bank_deg"],
@@ -71,6 +70,8 @@
     [-108, 18, 1.8], [-106, 62, 2.4], [-72, 92, 2.8], [-20, 108, 2.0], [-152, -20, 2.4], [-150, 84, 2.6],
     [-60, 156, 2.4], [30, 160, 2.8], [110, 152, 3.0], [160, 10, 2.6], [160, -84, 2.8], [60, -162, 2.6]
   ],
-  "scatter": { "pebbles": 1500, "shrubs": 900, "road_clearance": 3.0 },
+  "detours": [
+    { "kind": "shortcut", "points": [[122, 10], [99, 35], [72, 60.5], [42, 92], [4, 130]] }
+  ],
   "flags": { "spacing": 34.0, "offset": 3.5 }
 }

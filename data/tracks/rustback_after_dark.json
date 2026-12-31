@@ -1,0 +1,6 @@
+{
+  "extends": "milestone1.json",
+  "name": "Rustback After Dark",
+  "biome": "red_rock_dusk",
+  "laps": 4
+}

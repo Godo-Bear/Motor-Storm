@@ -1,0 +1,83 @@
+{
+  "name": "Kalgoorlie Superpit",
+  "biome": "quarry",
+  "seed": 1893,
+  "laps": 2,
+  "cell_size": 1.9,
+  "cells": 256,
+  "route_columns": ["x", "z", "height", "half_width", "bank_deg"],
+  "route": [
+    [-165, 100, 16, 10.5, 0],
+    [-176, 30, 16, 10.5, 0],
+    [-165, -45, 15, 10.5, 0],
+    [-174, -115, 14, 10.5, 0],
+    [-125, -168, 13, 10.5, 7],
+    [-55, -160, 12, 10.5, 0],
+    [10, -174, 11, 10.5, 0],
+    [80, -164, 10, 10.5, 0],
+    [144, -168, 9, 10.5, 7],
+    [180, -115, 8, 10.5, 6],
+    [170, -45, 7, 10.5, 0],
+    [122, 0, 5, 10.5, 0],
+    [140, 60, 3, 10.5, 6],
+    [110, 112, 1.5, 10.5, 6],
+    [50, 102, 0.5, 10.5, 0],
+    [12, 52, 0.3, 10.5, 0],
+    [38, 0, 0.3, 10.5, 0],
+    [20, -55, 1.5, 10.5, 0],
+    [-40, -72, 4, 10.5, 7],
+    [-82, -20, 7, 10.5, 0],
+    [-70, 45, 10, 10.5, 0],
+    [-32, 108, 12, 10.5, 0],
+    [-4, 160, 14, 10.5, 0],
+    [-55, 186, 15, 10.5, 6],
+    [-125, 166, 16, 10.5, 5]
+  ],
+  "road_shoulder": 13.0,
+  "natural": {"dune_height": 3.0, "dune_frequency": 0.014, "detail_height": 0.4, "detail_frequency": 0.06, "calm_distance": 24.0, "follow_road": 1.0, "terrace_step": 4.0},
+  "road_bumps": {"height": 0.09, "frequency": 0.11},
+  "boundary": {"start": 208.0, "wobble": 10.0, "rise": 34.0, "span": 26.0},
+  "out_of_bounds": {"limit": 230.0, "grace_time": 3.0},
+  "stamps": [
+    {"type": "basin", "x": 76, "z": 48, "radius": 22, "depth": 1.7, "falloff": 12, "surface": "gravel"},
+    {"type": "kicker", "near": [-20, -168], "length": 18, "width": 18, "height": 3.0, "exponent": 1.6, "surface": "concrete"},
+    {"type": "kicker", "near": [174, -80], "length": 18, "width": 18, "height": 2.8, "exponent": 1.6, "surface": "concrete"},
+    {"type": "kicker", "near": [26, -24], "length": 15, "width": 17, "height": 2.2, "exponent": 1.6, "surface": "concrete"},
+    {"type": "whoops", "from": [-172, -5], "to": [-166, -70], "wavelength": 9.5, "height": 0.45, "surface": "gravel"},
+    {"type": "patch", "near": [98, 112], "radius_x": 13, "radius_z": 9, "depth": 0.3, "ruts": 0.14, "surface": "mud"}
+  ],
+  "water": [
+    {"id": "tailings_pond", "surface_height": -0.35, "cooling_rate": 0.75, "drag_coefficient": 150, "quadratic_drag": 0.03, "reference_depth": 0.55, "deep_threshold": 1.0, "polygon": [[40, 14], [112, 14], [112, 84], [40, 84]]}
+  ],
+  "gates": [
+    {"name": "START / FINISH", "near": [-172, 66], "half_width": 26, "style": "arch"},
+    {"name": "BLAST ZONE", "near": [-55, -160], "half_width": 32, "style": "pylons"},
+    {"name": "HAUL ROAD", "near": [174, -60], "half_width": 32, "style": "pylons"},
+    {"name": "PIT FLOOR", "near": [138, 62], "half_width": 34, "style": "pylons"},
+    {"name": "CRUSHER", "near": [-78, 20], "half_width": 30, "style": "pylons"}
+  ],
+  "spawn": {"near": [-172, 66], "shift": -16},
+  "detours": [
+    {"kind": "water", "points": [[84, 110], [68, 78], [56, 50], [38, 22], [37, -4]]}
+  ],
+  "props": [
+    {"id": "haul_truck", "near": [-172, 66], "side": 30, "turn_deg": 20},
+    {"id": "haul_truck", "near": [80, -164], "side": -26, "turn_deg": 140},
+    {"id": "haul_truck", "near": [12, 52], "side": -26, "turn_deg": 60},
+    {"id": "conveyor", "near": [140, 60], "side": -34, "turn_deg": 90, "solid": false},
+    {"id": "conveyor", "near": [-40, -72], "side": -30, "solid": false},
+    {"id": "container", "near": [-165, -20], "side": -20},
+    {"id": "container", "near": [-165, -28], "side": -20, "turn_deg": 8},
+    {"id": "container", "near": [-165, -24], "side": -20, "turn_deg": 4, "lift": 2.6},
+    {"id": "container", "near": [10, -174], "side": 22, "turn_deg": 90},
+    {"id": "container", "near": [110, 112], "side": -20, "turn_deg": 35},
+    {"id": "tire_stack", "near": [-125, -168], "side": -15},
+    {"id": "tire_stack", "near": [-110, -168], "side": -15},
+    {"id": "tire_stack", "near": [180, -115], "side": -15},
+    {"id": "tire_stack", "near": [180, -105], "side": -15},
+    {"id": "tire_stack", "near": [-55, 186], "side": -15}
+  ],
+  "boulders": [],
+  "boulder_field": {"count": 60, "clearance": 4.0, "size": [0.9, 3.2]},
+  "flags": {"spacing": 38.0, "offset": 3.5}
+}

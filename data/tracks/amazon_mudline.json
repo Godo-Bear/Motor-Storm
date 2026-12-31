@@ -1,0 +1,71 @@
+{
+  "name": "Amazon Mudline",
+  "biome": "jungle",
+  "seed": 911,
+  "laps": 2,
+  "cell_size": 1.9,
+  "cells": 256,
+  "route_columns": ["x", "z", "height", "half_width", "bank_deg"],
+  "route": [
+    [-165, 80, 1, 9.5, 0],
+    [-168, 10, 1.2, 9.5, 0],
+    [-150, -60, 2.5, 9.5, 0],
+    [-172, -122, 4, 9.5, 0],
+    [-130, -170, 5, 9.5, 6],
+    [-72, -150, 4, 9.5, 0],
+    [-45, -92, 1.5, 9.5, 0],
+    [-5, -60, 0.2, 11, 0],
+    [45, -95, 1.5, 9.5, 0],
+    [70, -150, 4, 9.5, 0],
+    [122, -174, 5, 9.5, 6],
+    [168, -130, 4, 9.5, 0],
+    [160, -62, 2, 9.5, 0],
+    [125, -10, 0.6, 9.5, 0],
+    [148, 55, 0.2, 11, 0],
+    [165, 122, 1.5, 9.5, 0],
+    [122, 170, 3, 9.5, 6],
+    [62, 150, 2.5, 9.5, 0],
+    [20, 98, 0.5, 9.5, 0],
+    [-35, 88, 0.2, 11, 0],
+    [-78, 135, 1.5, 9.5, 0],
+    [-132, 146, 2, 9.5, 0]
+  ],
+  "road_shoulder": 13.0,
+  "natural": {"dune_height": 5.0, "dune_frequency": 0.012, "detail_height": 0.6, "detail_frequency": 0.05, "calm_distance": 30.0, "follow_road": 0.6},
+  "road_bumps": {"height": 0.09, "frequency": 0.11},
+  "boundary": {"start": 208.0, "wobble": 10.0, "rise": 34.0, "span": 26.0},
+  "out_of_bounds": {"limit": 230.0, "grace_time": 3.0},
+  "stamps": [
+    {"type": "channel", "points": [[8, -243], [6, -130], [-5, -60], [30, 0], [95, 42], [150, 54], [243, 66]], "half_width": 7.5, "depth": 1.05, "bank_width": 9, "surface": "gravel"},
+    {"type": "channel", "points": [[30, 0], [0, 45], [-34, 90], [-46, 160], [-40, 243]], "half_width": 6.5, "depth": 1.0, "bank_width": 8, "surface": "gravel"},
+    {"type": "patch", "near": [-160, -30], "radius_x": 11, "radius_z": 20, "depth": 0.3, "ruts": 0.14, "surface": "mud"},
+    {"type": "patch", "near": [-60, -122], "radius_x": 10, "radius_z": 16, "depth": 0.3, "ruts": 0.14, "surface": "mud"},
+    {"type": "patch", "near": [150, -40], "radius_x": 12, "radius_z": 20, "depth": 0.3, "ruts": 0.14, "surface": "mud"},
+    {"type": "patch", "near": [95, 162], "radius_x": 14, "radius_z": 11, "depth": 0.3, "ruts": 0.14, "surface": "mud"},
+    {"type": "patch", "near": [-108, 143], "radius_x": 16, "radius_z": 11, "depth": 0.3, "ruts": 0.14, "surface": "mud"},
+    {"type": "kicker", "near": [-104, -167], "length": 17, "width": 17, "height": 2.6, "exponent": 1.6, "surface": "packed_dirt"},
+    {"type": "kicker", "near": [146, -156], "length": 17, "width": 17, "height": 2.4, "exponent": 1.6, "surface": "packed_dirt"}
+  ],
+  "water": [
+    {"id": "amazon_main", "surface_height": -0.4, "cooling_rate": 0.62, "drag_coefficient": 150, "quadratic_drag": 0.03, "reference_depth": 0.55, "deep_threshold": 1.0, "polygon": [[-14, -243], [28, -243], [26, -130], [18, -60], [50, -10], [110, 24], [243, 46], [243, 88], [150, 74], [80, 62], [10, 20], [-28, -50], [-14, -130]]},
+    {"id": "amazon_branch", "surface_height": -0.4, "cooling_rate": 0.62, "drag_coefficient": 150, "quadratic_drag": 0.03, "reference_depth": 0.55, "deep_threshold": 1.0, "polygon": [[12, 14], [30, 24], [10, 60], [-14, 100], [-24, 160], [-20, 243], [-66, 243], [-68, 160], [-54, 90], [-20, 40]]}
+  ],
+  "gates": [
+    {"name": "START / FINISH", "near": [-168, 30], "half_width": 24, "style": "arch"},
+    {"name": "FIRST FORD", "near": [-14, -62], "half_width": 34, "style": "pylons"},
+    {"name": "SECOND FORD", "near": [146, 48], "half_width": 34, "style": "pylons"},
+    {"name": "RIVER DELTA", "near": [-30, 88], "half_width": 34, "style": "pylons"}
+  ],
+  "spawn": {"near": [-168, 30], "shift": -16},
+  "detours": [
+    {"kind": "water", "points": [[4, -62], [22, -22], [48, 18], [95, 42], [138, 52]]}
+  ],
+  "props": [
+    {"id": "tent", "near": [-168, 52], "side": 26},
+    {"id": "tent", "near": [-168, 40], "side": 32},
+    {"id": "barrel", "near": [-168, 46], "side": 21}
+  ],
+  "boulders": [],
+  "boulder_field": {"count": 46, "clearance": 4.0, "size": [0.8, 2.4]},
+  "flags": {"spacing": 38.0, "offset": 3.5}
+}

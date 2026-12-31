@@ -2,12 +2,15 @@ class_name VehicleVfx
 extends Node3D
 ## All effects for one vehicle, driven by its telemetry and signals. Everything is pre-allocated.
 
-const WHEEL_PROFILES: Array[StringName] = [&"dust", &"gravel", &"sand", &"mud", &"water"]
-
 @export var library: VfxLibrary
 
 var vehicle: VehicleController
 
+## Set for rivals: explosions, sparks and debris come from the player's pools and one emitter
+## trails the car instead of one per wheel.
+var shared: VehicleVfx
+
+var _wake: Dictionary[StringName, GPUParticles3D] = {}
 var _factory: ParticleFactory = ParticleFactory.new()
 var _wheel_emitters: Dictionary[StringName, Dictionary] = {}
 var _flames: Array[GPUParticles3D] = []
@@ -29,11 +32,19 @@ var _spark_cooldown: float = 0.0
 var _time: float = 0.0
 
 
-func follow(target: VehicleController) -> void:
+func follow(target: VehicleController, surfaces: Array[SurfaceType], dust_color: Color) -> void:
 	vehicle = target
+	var wheel_profiles: Array[StringName] = []
+	for surface: SurfaceType in surfaces:
+		if not wheel_profiles.has(surface.particle_id):
+			wheel_profiles.append(surface.particle_id)
+	_factory.dust_color = dust_color
+	if shared != null:
+		_follow_lightly(wheel_profiles)
+		return
 	for wheel: WheelState in vehicle.wheel_states():
 		var emitters: Dictionary = {}
-		for id: StringName in WHEEL_PROFILES:
+		for id: StringName in wheel_profiles:
 			var particles: GPUParticles3D = _factory.create(library.get_profile(id))
 			add_child(particles)
 			emitters[id] = particles
@@ -72,6 +83,39 @@ func follow(target: VehicleController) -> void:
 	vehicle.water_entered.connect(_on_water_entered)
 	vehicle.part_detached.connect(func(part: Node3D, velocity: Vector3, spin_rate: Vector3) -> void:
 		_debris.spawn_from(part, velocity, spin_rate, _scorch if vehicle.phase == VehicleController.Phase.EXPLODED else null))
+
+
+func _follow_lightly(wheel_profiles: Array[StringName]) -> void:
+	for id: StringName in wheel_profiles:
+		var particles: GPUParticles3D = _factory.create(library.get_profile(id))
+		add_child(particles)
+		_wake[id] = particles
+	for socket_name: StringName in [&"Socket_Exhaust_L", &"Socket_Exhaust_R"]:
+		_flame_cores.append(_make_flame_core(vehicle.assets.socket(socket_name)))
+	vehicle.exploded.connect(func(origin: Vector3) -> void:
+		shared._explosions.burst(origin, Vector3.UP))
+	vehicle.impacted.connect(func(point: Vector3, normal: Vector3, _strength: float) -> void:
+		if _spark_cooldown <= 0.0:
+			_spark_cooldown = 0.12
+			shared._sparks.burst(point, normal))
+	vehicle.water_entered.connect(func(point: Vector3, speed: float) -> void:
+		if speed > 5.0:
+			shared._splashes.burst(point, Vector3.UP * 1.2))
+	vehicle.part_detached.connect(func(part: Node3D, velocity: Vector3, spin_rate: Vector3) -> void:
+		shared._debris.spawn_from(part, velocity, spin_rate, null))
+
+
+func _update_wake(wrecked: bool) -> void:
+	var active: StringName = &""
+	var speed: float = vehicle.linear_velocity.length()
+	if not wrecked and speed > 4.0 and vehicle.current_surface != null:
+		active = vehicle.current_surface.particle_id
+	for id: StringName in _wake:
+		_wake[id].emitting = id == active
+	if active != &"":
+		var basis: Basis = vehicle.global_transform.basis.orthonormalized()
+		_wake[active].amount_ratio = clampf(speed / 40.0, 0.2, 1.0)
+		_wake[active].global_transform = Transform3D(basis, vehicle.global_position + basis * Vector3(0, -0.6, 1.5))
 
 
 ## Draws every pooled effect once out of sight so shaders compile behind the loading screen.
@@ -137,17 +181,17 @@ func _process(delta: float) -> void:
 	_time += delta
 	_spark_cooldown -= delta
 	var wrecked: bool = vehicle.is_wrecked()
-	for wheel: WheelState in vehicle.wheel_states():
-		_update_wheel(wheel, wrecked)
-
 	var heat: HeatBoostSystem = vehicle.heat_system
 	var boosting: bool = heat.boosting and not wrecked
+	if shared != null:
+		_update_wake(wrecked)
+		_update_flame_cores(boosting, heat.heat)
+		return
+	for wheel: WheelState in vehicle.wheel_states():
+		_update_wheel(wheel, wrecked)
 	for flame: GPUParticles3D in _flames:
 		flame.emitting = boosting
-	for core: MeshInstance3D in _flame_cores:
-		core.visible = boosting
-		var flicker: float = 0.8 + 0.25 * sin(_time * 71.0) + 0.15 * sin(_time * 113.0)
-		core.scale = Vector3(1.0 + heat.heat * 0.5, 1.0 + heat.heat * 0.5, flicker * (0.9 + heat.heat))
+	_update_flame_cores(boosting, heat.heat)
 	_boost_light.visible = boosting
 	if boosting:
 		_boost_light.global_position = vehicle.assets.socket(&"Socket_Exhaust_L").global_position + vehicle.global_transform.basis.z * 0.8
@@ -165,8 +209,16 @@ func _process(delta: float) -> void:
 			_flash.visible = false
 
 
+func _update_flame_cores(boosting: bool, heat: float) -> void:
+	for core: MeshInstance3D in _flame_cores:
+		core.visible = boosting
+		if boosting:
+			var flicker: float = 0.8 + 0.25 * sin(_time * 71.0) + 0.15 * sin(_time * 113.0)
+			core.scale = Vector3(1.0 + heat * 0.5, 1.0 + heat * 0.5, flicker * (0.9 + heat))
+
+
 func _physics_process(_delta: float) -> void:
-	if vehicle == null or vehicle.is_wrecked():
+	if vehicle == null or shared != null or vehicle.is_wrecked():
 		return
 	for wheel: WheelState in vehicle.wheel_states():
 		_marks.stamp(wheel)

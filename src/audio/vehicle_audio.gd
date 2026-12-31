@@ -21,7 +21,7 @@ var _effects: Dictionary[StringName, AudioStream] = {}
 var _impact_cooldown: float = 0.0
 
 
-func follow(target: VehicleController, surfaces: SurfaceLibrary) -> void:
+func follow(target: VehicleController, surfaces: Array[SurfaceType]) -> void:
 	vehicle = target
 	for id: StringName in library.engine_loops:
 		_engine.append(_add_loop(id))
@@ -29,7 +29,7 @@ func follow(target: VehicleController, surfaces: SurfaceLibrary) -> void:
 	_skid = _add_loop(&"skid")
 	_hiss = _add_loop(&"heat_hiss")
 	_alarm = _add_loop(&"heat_alarm")
-	for surface: SurfaceType in surfaces.surfaces:
+	for surface: SurfaceType in surfaces:
 		if not _surfaces.has(surface.audio_loop_id):
 			_surfaces[surface.audio_loop_id] = _add_loop(surface.audio_loop_id)
 	for i: int in library.effect_voices:
