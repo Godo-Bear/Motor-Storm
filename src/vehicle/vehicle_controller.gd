@@ -13,6 +13,8 @@ signal blasted(closeness: float)
 signal crashed(cause: String)
 ## This vehicle drove over another one.
 signal flattened(other: VehicleController)
+## An old car by the road gave way under this vehicle.
+signal crunched(point: Vector3)
 signal respawned
 signal impacted(point: Vector3, normal: Vector3, strength: float)
 signal damage_stage_changed(stage: int)
@@ -96,6 +98,8 @@ var _pending_transform: Transform3D
 var _has_pending_transform: bool = false
 var _pending_speed: float = 0.0
 var _spawn: Transform3D
+## Heavy enough to flatten the old cars along the track; for the others those are solid.
+var crushes_junk: bool = false
 ## What other vehicles standing on this one press down with, added to the next step.
 var _carried_push: Vector3 = Vector3.ZERO
 var _carried_twist: Vector3 = Vector3.ZERO
@@ -122,7 +126,8 @@ func _ready() -> void:
 	max_contacts_reported = 8
 	collision_layer = 0b010
 	# Flying car parts are for show: one wedged under a truck would stop it dead.
-	collision_mask = 0b011
+	crushes_junk = JunkYard.crushes(mass)
+	collision_mask = 0b011 if crushes_junk else 0b011 | JunkCar.WHOLE
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	physics_material_override = PhysicsMaterial.new()
@@ -609,6 +614,17 @@ func stand_on(other: VehicleController, impulse: Vector3, point: Vector3) -> voi
 		_pressed[other] = maxf(_pressed.get(other, 0.0), 0.0)
 
 
+## An old car folded up under the wheels: it costs a little speed and blows some heat away.
+func crunch(point: Vector3, junk: JunkConfig) -> void:
+	if puppet == null and not is_wrecked():
+		var lost: Vector3 = linear_velocity * junk.speed_loss
+		linear_velocity -= lost
+		# Not a collision, so the crash detection must not count it.
+		_previous_velocity -= lost
+		heat_system.dump(junk.heat_dump)
+	crunched.emit(point)
+
+
 func _press_down(delta: float) -> void:
 	for other: VehicleController in _pressed:
 		if is_instance_valid(other):
@@ -717,7 +733,7 @@ func _is_clear(where: Transform3D) -> bool:
 	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.transform = where.translated(Vector3.UP * (shape.radius - 0.1))
-	query.collision_mask = 0b011
+	query.collision_mask = 0b011 | JunkCar.WHOLE
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 

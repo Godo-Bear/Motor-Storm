@@ -26,6 +26,8 @@ class Word:
 
 
 const REFRESH: float = 0.033
+## Old cars crushed within this many seconds of each other count as one run.
+const CRUNCH_WINDOW: float = 1.5
 
 var vehicle: VehicleController
 var racer: RacerProgress
@@ -66,6 +68,8 @@ var _wrong_way: float = 0.0
 var _shown_place: int = 0
 var _place_age: float = INF
 var _redraw_wait: float = 0.0
+var _crunches: int = 0
+var _crunch_time: float = -INF
 
 
 func _ready() -> void:
@@ -100,6 +104,7 @@ func follow(target: VehicleController, progress: RacerProgress, manager: RaceMan
 		for who: RacerProgress in race.racers:
 			if who.vehicle == other:
 				announce("FLATTENED", "%s   COOL AIR  -%d%% HEAT" % [who.display_name.to_upper(), roundi(vehicle.config.heat.crush_heat_dump * 100.0)], YELLOW, 2.0))
+	vehicle.crunched.connect(func(_point: Vector3) -> void: _on_crunched())
 	vehicle.landed.connect(_on_landed)
 	vehicle.stunt_completed.connect(func(_flips: Vector3i, text: String) -> void:
 		if judge == null:
@@ -166,6 +171,14 @@ func clear_messages() -> void:
 static func format_time(seconds: float) -> String:
 	var whole: int = int(seconds)
 	return "%d:%02d.%02d" % [whole / 60, whole % 60, int(fmod(seconds, 1.0) * 100.0)]
+
+
+func _on_crunched() -> void:
+	var now: float = race.elapsed
+	_crunches = _crunches + 1 if absf(now - _crunch_time) < CRUNCH_WINDOW else 1
+	_crunch_time = now
+	var cooled: int = roundi(JunkYard.settings().heat_dump * 100.0 * _crunches)
+	announce("CRUNCH" if _crunches == 1 else "CRUNCH  x%d" % _crunches, "COOL AIR  -%d%% HEAT" % cooled, YELLOW, 1.3)
 
 
 func _on_landed(report: LandingReport) -> void:

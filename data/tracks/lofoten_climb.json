@@ -64,6 +64,11 @@
     {"id": "cabin", "near": [60, 170], "side": 22, "turn_deg": 90},
     {"id": "cabin", "near": [80, -174], "side": 24, "turn_deg": 200}
   ],
+  "junk": [
+    {"near": [-191, -44], "side": 6.2, "count": 4},
+    {"near": [140, -163], "side": 6.2, "count": 4},
+    {"near": [-141, 165], "side": -6.2, "count": 5}
+  ],
   "boulders": [],
   "boulder_field": {"count": 70, "clearance": 4.0, "size": [0.8, 3.0]},
   "flags": {"spacing": 38.0, "offset": 3.5},

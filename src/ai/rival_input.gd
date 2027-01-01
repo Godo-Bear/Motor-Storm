@@ -21,12 +21,17 @@ const MISSED_GATE: float = 60.0
 const TRAP_WRECKS: int = 3
 const TRAP_RADIUS: float = 45.0
 const TRAP_RUN_UP: float = 14.0
+## A row of old cars counts as passed this far behind its last one.
+const JUNK_BEHIND: float = 4.0
+## Seconds between looks for the next row.
+const JUNK_LOOK: float = 0.15
 
 @export var config: RivalConfig
 
 var track: TrackBuilder
 var profile: SpeedProfile
 var race: RaceManager
+var junk: JunkYard
 var racer: RacerProgress
 ## Event difficulty: multiplies pace.
 var skill: float = 1.0
@@ -41,6 +46,9 @@ var _reversing: float = 0.0
 var _rescues: int = 0
 var _mark: float = 0.0
 var _mark_age: float = 0.0
+var _junk_row: JunkYard.Row
+var _junk_wait: float = 0.0
+var _wants_junk: bool = false
 var _detours: Array[Dictionary] = []
 var _waypoints: PackedVector2Array = PackedVector2Array()
 var _waypoint: int = 0
@@ -217,6 +225,16 @@ func _choose_lane(vehicle: VehicleController, delta: float) -> void:
 	var wanted: float = (config.lane * 0.55 + profile.bends[index] * 0.45) * half
 	var mine: float = track.route.lateral_at(vehicle.global_position, _along)
 	var forward: Vector3 = -vehicle.global_transform.basis.z
+	_junk_wait -= delta
+	if _junk_wait <= 0.0:
+		_junk_wait = JUNK_LOOK
+		var ahead: JunkYard.Row = _junk_ahead()
+		if ahead != _junk_row:
+			_junk_row = ahead
+			_wants_junk = ahead != null and vehicle.crushes_junk and _rng.randf() < junk.config.rival_appetite
+	var row: JunkYard.Row = _junk_row
+	if _wants_junk:
+		wanted = (row.left + row.right) * 0.5
 	for other: RacerProgress in race.racers:
 		if other == racer:
 			continue
@@ -232,7 +250,23 @@ func _choose_lane(vehicle: VehicleController, delta: float) -> void:
 		if absf(theirs - mine) < room + 0.6:
 			# Pass on whichever side has more road.
 			wanted = theirs + (room + 1.2 if theirs < 0.0 else -room - 1.2)
-	_lane = move_toward(_lane, clampf(wanted, -half, half), 5.0 * delta)
+	wanted = clampf(wanted, -half, half)
+	if row != null and not _wants_junk:
+		var berth: float = vehicle.config.half_width + junk.config.keep_clear
+		if wanted > row.left - berth and wanted < row.right + berth:
+			# Go round on the side with more road.
+			wanted = row.left - berth if row.left + half > half - row.right else row.right + berth
+	_lane = move_toward(_lane, wanted, 5.0 * delta)
+
+
+## The next row of old cars with something left standing, if it is close.
+func _junk_ahead() -> JunkYard.Row:
+	if junk == null:
+		return null
+	for row: JunkYard.Row in junk.rows:
+		if row.standing > 0 and track.route.distance_ahead(_along, row.from + row.length + JUNK_BEHIND) < junk.config.notice_distance + row.length + JUNK_BEHIND:
+			return row
+	return null
 
 
 func _consider_detours(vehicle: VehicleController) -> void:

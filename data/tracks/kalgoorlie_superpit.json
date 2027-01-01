@@ -77,6 +77,13 @@
     {"id": "tire_stack", "near": [180, -105], "side": -15},
     {"id": "tire_stack", "near": [-55, 186], "side": -15}
   ],
+  "junk": [
+    {"near": [-171, -6], "side": 7.2, "count": 4},
+    {"near": [71, -165], "side": 7.2, "count": 4},
+    {"near": [49, 102], "side": 7.2, "count": 3},
+    {"near": [-59, 67], "side": -7.2, "count": 5},
+    {"near": [-152, 130], "side": 7.2, "count": 4}
+  ],
   "boulders": [],
   "boulder_field": {"count": 60, "clearance": 4.0, "size": [0.9, 3.2]},
   "flags": {"spacing": 38.0, "offset": 3.5},

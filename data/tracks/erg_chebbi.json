@@ -64,6 +64,12 @@
     {"id": "tent", "near": [-160, 90], "side": 38},
     {"id": "tent", "near": [12, 20], "side": -24}
   ],
+  "junk": [
+    {"near": [-173, -24], "side": 7.6, "count": 4},
+    {"near": [68, -140], "side": -7.6, "count": 4},
+    {"near": [173, -54], "side": 7.6, "count": 4},
+    {"near": [-18, 176], "side": -7.6, "count": 5}
+  ],
   "boulders": [],
   "boulder_field": {"count": 22, "clearance": 6.0, "size": [1.0, 3.0]},
   "flags": {"spacing": 38.0, "offset": 3.5},

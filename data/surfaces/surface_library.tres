@@ -111,6 +111,22 @@ particle_id = &"dust"
 audio_loop_id = &"surface_rock"
 leaves_tracks = false
 
+[sub_resource type="Resource" id="scrap"]
+script = ExtResource("surface")
+id = &"scrap"
+hud_label = "SCRAP"
+hud_color = Color(0.72, 0.42, 0.24, 1)
+grip = 0.95
+rolling_resistance = 0.012
+viscous_drag = 0.0
+sink_depth = 0.0
+heat_modifier = 1.0
+roughness_amplitude = 0.04
+roughness_wavelength = 1.0
+particle_id = &"dust"
+audio_loop_id = &"surface_rock"
+leaves_tracks = false
+
 [sub_resource type="Resource" id="foliage"]
 script = ExtResource("surface")
 id = &"foliage"
@@ -237,4 +253,4 @@ leaves_tracks = false
 
 [resource]
 script = ExtResource("main")
-surfaces = Array[ExtResource("surface")]([SubResource("packed_dirt"), SubResource("gravel"), SubResource("sand"), SubResource("mud"), SubResource("rock"), SubResource("concrete"), SubResource("foliage"), SubResource("shallow_water"), SubResource("deep_water"), SubResource("grass"), SubResource("packed_snow"), SubResource("snow"), SubResource("ice")])
+surfaces = Array[ExtResource("surface")]([SubResource("packed_dirt"), SubResource("gravel"), SubResource("sand"), SubResource("mud"), SubResource("rock"), SubResource("concrete"), SubResource("scrap"), SubResource("foliage"), SubResource("shallow_water"), SubResource("deep_water"), SubResource("grass"), SubResource("packed_snow"), SubResource("snow"), SubResource("ice")])

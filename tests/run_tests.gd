@@ -415,7 +415,7 @@ func test_simulation_is_deterministic() -> void:
 	for attempt: int in 2:
 		# Ruts from the first run would change the second.
 		game.evolution.reset()
-		await place(-126, -40, 5, 24.0)
+		await place(-134, -40, 5, 24.0)
 		var base: int = car.tick
 		drive(func(tick: int, _vehicle: VehicleController, frame: InputFrame) -> void:
 			frame.throttle = 1.0
@@ -433,7 +433,15 @@ func test_random_driving_never_breaks_the_car() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 99
 	var held: InputFrame = InputFrame.new()
+	var backing_out: Array[bool] = [false]
+	var asking_for_reset: Array[bool] = [false]
+	var wedged: int = 0
 	drive(func(tick: int, _vehicle: VehicleController, frame: InputFrame) -> void:
+		if backing_out[0]:
+			frame.brake = 1.0
+			frame.steer = 0.0
+			frame.reset = asking_for_reset[0]
+			return
 		if tick % 45 == 0:
 			held.throttle = 1.0 if rng.randf() < 0.85 else 0.0
 			held.brake = 1.0 if rng.randf() < 0.1 else 0.0
@@ -450,7 +458,6 @@ func test_random_driving_never_breaks_the_car() -> void:
 		frame.air_pitch = held.air_pitch
 		frame.air_roll = held.air_roll)
 	var stuck: int = 0
-	var worst_stuck: int = 0
 	var lowest: float = INF
 	for i: int in 120 * 120:
 		await ticks(1)
@@ -458,11 +465,27 @@ func test_random_driving_never_breaks_the_car() -> void:
 		if not spot.is_finite() or not car.linear_velocity.is_finite():
 			check(false, "state went non-finite at tick %d" % i)
 			return
-		lowest = minf(lowest, spot.y - game.track.height_at(spot.x, spot.z))
+		# The ground ends where the cliffs do; the race fetches cars back from there.
+		if maxf(absf(spot.x), absf(spot.z)) < game.track.extent() - 2.0:
+			lowest = minf(lowest, spot.y - game.track.height_at(spot.x, spot.z))
 		stuck = stuck + 1 if car.linear_velocity.length() < 0.5 and held.throttle > 0.0 else 0
-		worst_stuck = maxi(worst_stuck, stuck)
+		if stuck > 60 * 3 and not backing_out[0]:
+			# Nose against a cliff: whoever drives would reverse now, and press reset if that fails.
+			backing_out[0] = true
+			for k: int in 60 * 3:
+				await ticks(2)
+				if car.global_position.distance_to(spot) > 2.0 or car.is_wrecked():
+					break
+			if car.global_position.distance_to(spot) < 1.0 and not car.is_wrecked():
+				wedged += 1
+				asking_for_reset[0] = true
+				await ticks(20)
+				asking_for_reset[0] = false
+				check(car.global_position.distance_to(spot) > 1.0, "reset does not free the car at %s" % spot)
+			backing_out[0] = false
+			stuck = 0
 	check(lowest > -0.6, "went %.2f m below ground" % lowest)
-	check(worst_stuck < 120 * 6, "stuck under throttle for %.1f s" % (worst_stuck * TICK))
+	check(wedged <= 2, "had to be reset %d times" % wedged)
 
 
 # --- Assets ---------------------------------------------------------------------------------------

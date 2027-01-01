@@ -8,6 +8,7 @@ Off-road festival racer built in Godot 4.6 (typed GDScript, Jolt Physics, fixed-
 - **Split Screen:** two players on one device, racing or in a stunt battle, on one keyboard or with gamepads.
 - **Stunts:** three stunt parks against the clock, with bronze, silver and gold medals.
 - **Nine vehicle classes:** bike, ATV, Baja bug, buggy, rally car, race truck, mudplugger, monster truck and big rig, each with its own weight, grip and springs. Heavy ones drive over light ones and flatten them, and every race mixes them.
+- **Junk cars:** rows of rusty wrecks stand beside the racing line on all seven race tracks. Race trucks and heavier crush them, and each crunch cools the engine by 4 %. Lighter vehicles must go round until someone has flattened them.
 - **Garage:** all nine vehicles, ten paints, plus any car model uploaded to `assets/vehicles/`. Prize money buys six upgrades with five levels each.
 - **Tracks that change:** wheels dig ruts, storms move in, fords rise and shortcuts are blasted open during a race.
 - **Driving School:** a two-minute tutorial.
@@ -86,7 +87,8 @@ All handling numbers are data. Nothing below needs a code change.
 | `data/vehicles/classes.json` | How each vehicle class differs from the reference: size, mass, wheels, grip, strength |
 | `data/rivals/lineups.json` | Which rival drives which class on each track |
 | `data/surfaces/surface_library.tres` | Grip, drag, sink, heat, particles and sound per surface |
-| `data/tracks/*.json` | Route, jumps, water, rocks, gates, shortcuts, boundaries, and under `evolution` the storm, flood and blasts |
+| `data/game/junk_cars.tres` | Junk cars: who can crush them, size, paint, heat reward, when fresh ones arrive |
+| `data/tracks/*.json` | Route, jumps, water, rocks, gates, shortcuts, boundaries, rows of old cars under `junk`, and under `evolution` the storm, flood and blasts |
 | `data/biomes/*.tres` | Sky, sun, fog, weather, plants and ground colours per region |
 | `data/rivals/*.tres` | Pace, habits and looks of each rival |
 | `data/career/world_tour.json` | Tour stops, points, how good the rivals are |
@@ -142,6 +144,7 @@ node tests/server/rooms.mjs ws://127.0.0.1:8787
 - `src/game/race_game.gd` wires up one race; `src/app/app.gd` and `src/app/pages/` run the menus and tour around it.
 - A new vehicle class is a new `VehicleConfig` file. Axles are a list, and an axle with one wheel name is a motorcycle axle.
 - A new track is a new JSON file.
+- A row of junk cars is one line under `junk` in the track file: `near` is a point on the road, `side` the metres to its right (negative is left), `count` the number of cars. Leave about 10 m of free road beside it.
 
 Race a whole field without a player and see times and wrecks:
 

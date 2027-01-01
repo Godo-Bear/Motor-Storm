@@ -7,7 +7,7 @@ const RAY_OFFSETS: PackedFloat32Array = [-0.6, 0.0, 0.6]
 const SINGLE_RAY: PackedFloat32Array = [0.0]
 const RAY_START_HEIGHT: float = 0.35
 const MIN_GROUND_DOT: float = 0.25
-const COLLISION_MASK: int = 0b011
+const COLLISION_MASK: int = 0b011 | JunkCar.FLAT
 
 var wheels: Array[WheelState] = []
 var grounded_count: int = 0
@@ -23,7 +23,7 @@ var _query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 
 func _init(config: VehicleConfig, body: RigidBody3D, pivot_overrides: Dictionary[StringName, Vector3]) -> void:
 	_config = config
-	_query.collision_mask = COLLISION_MASK
+	_query.collision_mask = COLLISION_MASK if JunkYard.crushes(config.mass) else COLLISION_MASK | JunkCar.WHOLE
 	_query.exclude = [body.get_rid()]
 	for axle_index: int in config.axles.size():
 		var axle: AxleConfig = config.axles[axle_index]
@@ -84,7 +84,7 @@ func step(body: VehicleController, sampler: TerrainSurfaceSampler, delta: float)
 			force += axle.bump_stop_rate * into_stop * into_stop
 		if wheel.partner != null:
 			force += axle.anti_roll_rate * (wheel.compression - wheel.partner.compression)
-		var most: float = axle.max_load_on_vehicles if wheel.collider is VehicleController else axle.max_load
+		var most: float = axle.max_load_on_vehicles if wheel.collider is VehicleController or wheel.collider is JunkCar else axle.max_load
 		wheel.load = strength * clampf(force, 0.0, most) * clampf(up.dot(wheel.contact_normal) * 1.5, 0.0, 1.0)
 		body.push(wheel.contact_normal * wheel.load, wheel.contact_point)
 		if wheel.collider is VehicleController:

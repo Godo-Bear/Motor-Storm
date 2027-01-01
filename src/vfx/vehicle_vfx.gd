@@ -80,6 +80,7 @@ func follow(target: VehicleController, surfaces: Array[SurfaceType], dust_color:
 
 	vehicle.exploded.connect(_on_exploded)
 	vehicle.impacted.connect(_on_impacted)
+	vehicle.crunched.connect(_on_crunched.bind(self))
 	vehicle.landed.connect(_on_landed)
 	vehicle.water_entered.connect(_on_water_entered)
 	vehicle.part_detached.connect(func(part: Node3D, velocity: Vector3, spin_rate: Vector3) -> void:
@@ -99,6 +100,7 @@ func _follow_lightly(wheel_profiles: Array[StringName]) -> void:
 		if _spark_cooldown <= 0.0:
 			_spark_cooldown = 0.12
 			shared._sparks.burst(point, normal))
+	vehicle.crunched.connect(_on_crunched.bind(shared))
 	vehicle.water_entered.connect(func(point: Vector3, speed: float) -> void:
 		if speed > 5.0:
 			shared._splashes.burst(point, Vector3.UP * 1.2))
@@ -278,6 +280,19 @@ func _on_impacted(point: Vector3, normal: Vector3, _strength: float) -> void:
 		return
 	_spark_cooldown = 0.07
 	_sparks.burst(point, normal + vehicle.linear_velocity.normalized() * 0.8)
+
+
+## Sparks, dust and a torn-off bit from an old car under the wheels, where the player can see it.
+func _on_crunched(point: Vector3, pools: VehicleVfx) -> void:
+	const SEEN_FROM: float = 90.0
+	if pools.vehicle.global_position.distance_squared_to(point) > SEEN_FROM * SEEN_FROM:
+		return
+	var along: Vector3 = vehicle.linear_velocity
+	pools._sparks.burst(point, Vector3.UP + along.normalized() * 0.6)
+	pools._landing_dust.burst(point + Vector3.DOWN * 0.5, Vector3.UP + along.normalized() * 0.3)
+	var out: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, point.x * 7.0)
+	pools._debris.spawn_mesh(pools._shrapnel, Transform3D(Basis.IDENTITY, point + out * 0.9), Vector3(0.3, 0.12, 0.2),
+		along * 0.5 + out * 4.0 + Vector3.UP * 5.0, out * 9.0)
 
 
 func _on_landed(report: LandingReport) -> void:

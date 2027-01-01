@@ -49,6 +49,7 @@ var racer: RacerProgress:
 ## Every other car, whoever drives it.
 var rivals: Array[VehicleController] = []
 var evolution: TrackEvolution
+var junk: JunkYard
 var is_ready: bool = false
 
 var _speeds: SpeedProfile
@@ -81,6 +82,9 @@ func _ready() -> void:
 	race.by_score = setup.is_stunt()
 	if setup.laps > 0:
 		race.lap_count = setup.laps
+	junk = JunkYard.new()
+	add_child(junk)
+	junk.setup(track, race, not headless)
 	_speeds = SpeedProfile.new(track, LATERAL_ACCELERATION, BRAKING, SLOWEST_CORNER)
 	if setup.net != null:
 		_fill_online_grid()
@@ -294,6 +298,7 @@ func _make_driver(who: RivalConfig, progress: RacerProgress, seed_offset: int) -
 	var driver: RivalInput = RivalInput.new()
 	driver.config = who
 	add_child(driver)
+	driver.junk = junk
 	driver.prepare(track, _speeds, race, progress, int(track.data["seed"]) * 31 + seed_offset)
 	return driver
 
@@ -457,6 +462,7 @@ func begin_race(head_start: float = 0.0) -> void:
 		seat.stunts_landed = 0
 		seat.vehicle.input_provider = seat.input
 	evolution.reset()
+	junk.reset()
 	place_grid()
 	race.start(true, head_start)
 

@@ -2,5 +2,11 @@
   "extends": "milestone1.json",
   "name": "Rustback After Dark",
   "biome": "red_rock_dusk",
-  "laps": 4
+  "laps": 4,
+  "junk": [
+    {"near": [-130, -36], "side": 6.6, "count": 3},
+    {"near": [134, 38], "side": 6.6, "count": 3},
+    {"near": [66, 135], "side": 6.6, "count": 4},
+    {"near": [42, 137], "side": -6.6, "count": 3}
+  ]
 }

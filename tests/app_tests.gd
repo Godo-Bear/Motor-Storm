@@ -182,6 +182,60 @@ func test_models_fit_every_class() -> void:
 		model.free()
 
 
+func test_old_cars_wait_on_every_track() -> void:
+	for track_name: String in ["milestone1", "amazon_mudline", "erg_chebbi", "kalgoorlie_superpit", "lofoten_climb", "niseko_whiteout", "rustback_after_dark"]:
+		var data: Dictionary = TrackBuilder.load_track("res://data/tracks/%s.json" % track_name)
+		var route: TrackRoute = TrackRoute.new(data["route"])
+		check((data["junk"] as Array).size() >= 2, "%s has rows of old cars" % track_name)
+		for row: Dictionary in data["junk"]:
+			var near: Array = row["near"]
+			var along: float = route.closest_distance(Vector3(near[0], 0, near[1]))
+			var half: float = route.widths[route.index_at(along)]
+			var inner: float = absf(float(row["side"])) - JunkYard.settings().size.z * 0.5
+			check(inner + half > 10.0, "%s: light cars get past the row at %s, %.1f m" % [track_name, near, inner + half])
+
+
+func test_old_cars_fold_under_heavy_vehicles_only() -> void:
+	for body: StringName in [&"monster", &"bike"]:
+		var setup: RaceSetup = RaceSetup.new()
+		setup.drivers[0].body = body
+		var game: RaceGame = await load_race(setup)
+		game.race.start(false)
+		var car: VehicleController = game.vehicle
+		var row: JunkYard.Row = game.junk.rows[0]
+		var heading: Vector3 = game.track.route.heading_at(row.from + row.length * 0.5)
+		var driver: ScriptedInput = ScriptedInput.new()
+		game.add_child(driver)
+		driver.script_callback = func(_tick: int, _vehicle: VehicleController, frame: InputFrame) -> void: frame.throttle = 0.6
+		car.input_provider = driver
+		var crunches: Array[int] = [0]
+		car.crunched.connect(func(_point: Vector3) -> void: crunches[0] += 1)
+		var crashes: Array[String] = []
+		car.crashed.connect(func(cause: String) -> void: crashes.append(cause))
+		var where: Transform3D = game.track.sampler.settle_on_ground(Transform3D(Basis.looking_at(heading), row.cars[0].global_position - heading * 12.0), car.ride_height() - car.parked_sag())
+		car.restart(where)
+		car.place(where, 18.0)
+		car._protection = 0.0
+		for i: int in 80:
+			await physics_frame
+		if body == &"monster":
+			check(crunches[0] == row.cars.size() and row.standing == 0, "the monster truck flattens the whole row: %d" % crunches[0])
+			check(crashes.is_empty() and car.forward_speed() > 15.0, "and hardly slows down: %.1f m/s" % car.forward_speed())
+			car.place(game.spawn_transform().translated(Vector3(0, 0, 60)))
+			row.quiet_for = JunkYard.settings().restock_time
+			for i: int in 3:
+				await physics_frame
+			var is_near: bool = car.global_position.distance_to(row.middle) < JunkYard.settings().restock_distance
+			check(row.standing == (0 if is_near else row.cars.size()), "fresh wrecks arrive only while nobody is near")
+			game.junk.reset()
+			check(row.standing == row.cars.size() and not row.cars[0].is_flat, "a new race starts with whole ones")
+		else:
+			check(crunches[0] == 0 and row.standing == row.cars.size(), "a bike cannot crush them")
+			check(crashes == ["THROWN OFF"], "hitting one throws the rider off: %s" % [crashes])
+		game.queue_free()
+		await process_frame
+
+
 func test_every_body_builds() -> void:
 	for body: StringName in CustomModel.all_bodies():
 		for light: bool in [false, true]:

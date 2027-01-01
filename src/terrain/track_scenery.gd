@@ -49,6 +49,11 @@ func _reserve_lines() -> void:
 		for stamp: Dictionary in _track.data["stamps"]:
 			if stamp["type"] == "kicker":
 				_reserve_run_up(stamp)
+	for row: Dictionary in _track.data.get("junk", []):
+		var along: float = _track.route.closest_distance(Vector3(row["near"][0], 0, row["near"][1])) + float(row.get("shift", 0.0))
+		var start: Vector3 = _track.route.position_at(along) + _track.route.heading_at(along).cross(Vector3.UP) * float(row.get("side", 0.0))
+		var end: Vector3 = start + _track.route.heading_at(along) * 2.1 * float(row.get("count", 1))
+		_reserved.append(PackedVector2Array([Vector2(start.x, start.z), Vector2(end.x, end.z)]))
 	for gate: Dictionary in _track.data["gates"]:
 		var right: Vector3 = TrackBuilder.heading_vector(gate["heading_deg"]).cross(Vector3.UP) * 18.0
 		_reserved.append(PackedVector2Array([Vector2(gate["x"] - right.x, gate["z"] - right.z), Vector2(gate["x"] + right.x, gate["z"] + right.z)]))

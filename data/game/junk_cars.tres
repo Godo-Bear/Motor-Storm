@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="JunkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/config/junk_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+crush_mass = 1900.0
+size = Vector3(1.72, 1.4, 4.1)
+bonnet_height = 0.82
+roof_inset = Vector2(0.3, 1.1)
+flat_height = 0.4
+flat_slope = 0.55
+flatten_time = 0.14
+gap = 2.05
+heat_dump = 0.04
+speed_loss = 0.02
+notice_distance = 75.0
+keep_clear = 1.1
+rival_appetite = 0.4
+restock_distance = 130.0
+restock_time = 10.0
+paints = PackedColorArray(0.93, 0.74, 0.22, 1, 0.42, 0.76, 0.8, 1, 0.84, 0.25, 0.18, 1, 0.92, 0.9, 0.82, 1, 0.3, 0.48, 0.78, 1, 0.55, 0.8, 0.55, 1)

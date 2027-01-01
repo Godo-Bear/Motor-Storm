@@ -46,6 +46,7 @@ func follow(target: VehicleController, surfaces: Array[SurfaceType]) -> void:
 	vehicle.exploded.connect(func(_origin: Vector3) -> void: play(&"explosion", 1.0))
 	vehicle.crashed.connect(func(_cause: String) -> void: play(&"crunch", 1.0))
 	vehicle.flattened.connect(func(_other: VehicleController) -> void: play(&"crunch", 1.0))
+	vehicle.crunched.connect(func(point: Vector3) -> void: play(&"crunch", 0.75, 1.12 + 0.14 * sin(point.x * 3.0)))
 	vehicle.water_entered.connect(func(_point: Vector3, speed: float) -> void: play(&"splash", clampf(speed / 22.0, 0.2, 1.0)))
 	vehicle.gear_shifted.connect(func(_gear: int) -> void: play(&"shift_pop", 0.35))
 	vehicle.stunt_completed.connect(func(_flips: Vector3i, _name: String) -> void: play(&"stunt", 0.7))
