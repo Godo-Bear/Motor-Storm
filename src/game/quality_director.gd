@@ -2,6 +2,8 @@ class_name QualityDirector
 extends Node
 ## Applies a QualityProfile. In automatic mode it steps down until the game runs smoothly.
 
+signal view_share_changed
+
 ## Best to worst.
 @export var profiles: Array[QualityProfile] = []
 @export var config: PresentationConfig
@@ -79,8 +81,14 @@ func _update_scale() -> void:
 	get_viewport().scaling_3d_scale = minf(clampf(profiles[level].max_lines / lines, 0.3, 1.0) * _scale, ceiling)
 	for view: Viewport in views:
 		view.msaa_3d = profiles[level].msaa
-		# These are sized in menu units, whatever the window's real resolution is.
-		view.scaling_3d_scale = minf(clampf(profiles[level].max_lines / maxf(get_viewport().get_visible_rect().size.y, 1.0), 0.3, 1.0) * _scale, ceiling)
+		# These are made with view_share() of the pixels to begin with.
+		view.scaling_3d_scale = ceiling
+	view_share_changed.emit()
+
+
+## Share of the window's resolution that split-screen halves are drawn at.
+func view_share() -> float:
+	return clampf(profiles[level].max_lines / maxf(get_window().size.y, 1.0), 0.3, 1.0) * _scale
 
 
 func _process(delta: float) -> void:

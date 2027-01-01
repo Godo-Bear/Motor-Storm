@@ -12,13 +12,15 @@ const LATE: int = 100
 var _sources: Array[ChaseCamera] = []
 var _copies: Array[Camera3D] = []
 var _viewports: Array[SubViewport] = []
-var _frames: Array[SubViewportContainer] = []
+var _frames: Array[TextureRect] = []
 var _hud_holders: Array[Control] = []
 var _root: Control
+var _quality: QualityDirector
 
 
 func setup(cameras: Array[ChaseCamera], huds: Array[Hud], quality: QualityDirector) -> void:
 	layer = 0
+	_quality = quality
 	process_priority = LATE
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -30,8 +32,9 @@ func setup(cameras: Array[ChaseCamera], huds: Array[Hud], quality: QualityDirect
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(backdrop)
 	for i: int in cameras.size():
-		var frame: SubViewportContainer = SubViewportContainer.new()
-		frame.stretch = true
+		# A SubViewportContainer would render in menu units, far too many pixels for a small window.
+		var frame: TextureRect = TextureRect.new()
+		frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_root.add_child(frame)
 		var viewport: SubViewport = SubViewport.new()
@@ -39,6 +42,7 @@ func setup(cameras: Array[ChaseCamera], huds: Array[Hud], quality: QualityDirect
 		viewport.handle_input_locally = false
 		viewport.audio_listener_enable_3d = false
 		frame.add_child(viewport)
+		frame.texture = viewport.get_texture()
 		var copy: Camera3D = Camera3D.new()
 		copy.near = cameras[i].near
 		copy.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -59,15 +63,20 @@ func setup(cameras: Array[ChaseCamera], huds: Array[Hud], quality: QualityDirect
 		holder.add_child(huds[i])
 		huds[i].set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.resized.connect(_layout)
+	get_window().size_changed.connect(_layout)
+	quality.view_share_changed.connect(_layout)
 	set_active(false)
 
 
 func _layout() -> void:
 	var half: float = (_root.size.x - GAP) * 0.5
+	# Pixels to draw per menu unit; the picture is stretched from there.
+	var density: float = get_window().size.y / maxf(get_viewport().get_visible_rect().size.y, 1.0) * _quality.view_share()
 	for i: int in _frames.size():
 		var left: float = i * (half + GAP)
 		_frames[i].position = Vector2(left, 0)
 		_frames[i].size = Vector2(half, _root.size.y)
+		_viewports[i].size = Vector2i((Vector2(half, _root.size.y) * density).round()).max(Vector2i(2, 2))
 		_hud_holders[i].position = Vector2(left, 0)
 		_hud_holders[i].size = Vector2(half, _root.size.y) / HUD_SCALE
 
