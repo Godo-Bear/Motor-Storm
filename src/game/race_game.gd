@@ -371,6 +371,8 @@ func _connect_presentation() -> void:
 		var effects: VehicleVfx = VehicleVfx.new()
 		effects.library = vfx.library
 		effects.shared = vfx
+		for seat: Seat in seats:
+			effects.viewers.append(seat.vehicle)
 		add_child(effects)
 		effects.follow(car, used, track.biome.dust_color)
 		var engine: RivalAudio = RivalAudio.new()

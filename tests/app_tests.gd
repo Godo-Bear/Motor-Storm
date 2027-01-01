@@ -651,6 +651,47 @@ func test_split_screen_keeps_two_players_apart() -> void:
 	await process_frame
 
 
+func test_old_cars_in_split_screen() -> void:
+	var setup: RaceSetup = RaceSetup.new()
+	setup.mode = RaceSetup.Mode.SPLIT
+	setup.drivers.clear()
+	setup.drivers.append(RaceSetup.Driver.make("PLAYER 1", &"buggy", Color.RED, {}, &"wasd"))
+	setup.drivers.append(RaceSetup.Driver.make("PLAYER 2", &"monster", Color.BLUE, {}, &"arrows"))
+	var who: RivalConfig = RivalConfig.new()
+	who.body = &"bigrig"
+	setup.rivals.append(who)
+	var game: RaceGame = await load_race(setup)
+	game.begin_race()
+	await ticks(480)
+	# No pictures here, so ask the rule itself who would see a rival's sparks.
+	var effects: VehicleVfx = VehicleVfx.new()
+	for seat: Seat in game.seats:
+		effects.viewers.append(seat.vehicle)
+	var row: JunkYard.Row = game.junk.rows[1]
+	var heading: Vector3 = game.track.route.heading_at(row.from + row.length * 0.5)
+	var right: Vector3 = heading.cross(Vector3.UP)
+	# [who crushes, who watches beside the row]
+	for pair: Array in [[game.seats[1].vehicle, null], [game.rivals[0], game.seats[1].vehicle], [game.rivals[0], null]]:
+		for car: VehicleController in [game.seats[0].vehicle, game.seats[1].vehicle, game.rivals[0]]:
+			car.input_provider = null
+			car.restart(game.spawn_transform())
+		if pair[1] != null:
+			var beside: VehicleController = pair[1]
+			beside.restart(game.track.sampler.settle_on_ground(Transform3D(Basis.looking_at(heading), row.middle - heading * 16.0 - right * signf(row.left + row.right) * 5.0), beside.ride_height()))
+		var heavy: VehicleController = pair[0]
+		var from: Transform3D = game.track.sampler.settle_on_ground(Transform3D(Basis.looking_at(heading), row.cars[0].global_position - heading * 12.0), heavy.ride_height() - heavy.parked_sag())
+		heavy.restart(from)
+		heavy.place(from, 18.0)
+		await ticks(150)
+		check(row.standing == 0, "%s flattens the row, %d left" % [heavy.name, row.standing])
+		if heavy == game.rivals[0]:
+			check(effects.is_watched(row.middle) == (pair[1] != null), "sparks show when either player is near, and only then")
+		game.junk.reset()
+	effects.free()
+	game.free()
+	await process_frame
+
+
 func test_split_screen_hands_out_controls() -> void:
 	check(SplitPage.default_controls([] as Array[int]) == ([&"wasd", &"arrows"] as Array[StringName]), "one keyboard")
 	check(SplitPage.default_controls([3] as Array[int]) == ([&"wasd", &"pad3"] as Array[StringName]), "keyboard and pad")

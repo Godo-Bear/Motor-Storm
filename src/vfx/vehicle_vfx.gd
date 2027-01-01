@@ -9,6 +9,8 @@ var vehicle: VehicleController
 ## Set for rivals: explosions, sparks and debris come from the player's pools and one emitter
 ## trails the car instead of one per wheel.
 var shared: VehicleVfx
+## For rivals: everybody watching on this screen. Old cars they crush far from all of them stay quiet.
+var viewers: Array[VehicleController] = []
 
 var _wake: Dictionary[StringName, GPUParticles3D] = {}
 var _factory: ParticleFactory = ParticleFactory.new()
@@ -282,10 +284,14 @@ func _on_impacted(point: Vector3, normal: Vector3, _strength: float) -> void:
 	_sparks.burst(point, normal + vehicle.linear_velocity.normalized() * 0.8)
 
 
-## Sparks, dust and a torn-off bit from an old car under the wheels, where the player can see it.
-func _on_crunched(point: Vector3, pools: VehicleVfx) -> void:
+func is_watched(point: Vector3) -> bool:
 	const SEEN_FROM: float = 90.0
-	if pools.vehicle.global_position.distance_squared_to(point) > SEEN_FROM * SEEN_FROM:
+	return viewers.any(func(who: VehicleController) -> bool: return who.global_position.distance_squared_to(point) < SEEN_FROM * SEEN_FROM)
+
+
+## Sparks, dust and a torn-off bit from an old car under the wheels, where a player can see it.
+func _on_crunched(point: Vector3, pools: VehicleVfx) -> void:
+	if pools != self and not is_watched(point):
 		return
 	var along: Vector3 = vehicle.linear_velocity
 	pools._sparks.burst(point, Vector3.UP + along.normalized() * 0.6)
